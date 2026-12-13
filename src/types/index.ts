@@ -1,0 +1,232 @@
+/** 4 הכובעים הקשיחים של המערכת */
+export type HatType =
+  | 'teaching'
+  | 'studio'
+  | 'home_errands'
+  | 'personal_projects';
+
+/** שכבת המשימה בספרינט */
+export type TaskTier =
+  | 'must_this_week'
+  | 'buffer_next_week'
+  | 'errand'
+  | 'bonus_project';
+
+/** חלון אנרגיה מיועד */
+export type EnergySlot = 'morning_peak' | 'afternoon_light';
+
+/** סטטוס מחזור חיי משימה */
+export type TaskStatus = 'backlog' | 'planned' | 'in_progress' | 'done';
+
+/** סטטוס ספרינט שבועי */
+export type SprintStatus = 'planning' | 'active' | 'completed';
+
+/** תוצאת סשן פוקוס (בהתאם לעצירה הקשיחה) */
+export type FocusOutcome = 'completed' | 'paused' | 'stopped_at_limit';
+
+/** לשוניות הניווט הראשיות */
+export type AppTab = 'today' | 'calendar' | 'motzash' | 'backlog';
+
+/** יום בספרינט ראשון–שני */
+export type SprintDayKey = 'sunday' | 'monday';
+
+/** הגדרות משתמש (UserSettings) */
+export interface UserSettings {
+  user_id: string;
+  morning_peak_start: string;
+  morning_peak_end: string;
+  afternoon_end: string;
+  daily_home_errands_cap_minutes: number;
+  selected_calendar_ids: string[];
+  write_calendar_id: string | null;
+  os_focus_shortcut_url?: string;
+}
+
+/** ספרינט שבועי (WeeklySprint) */
+export interface WeeklySprint {
+  id: string;
+  user_id: string;
+  week_start_date: string;
+  status: SprintStatus;
+  has_active_studio_project: boolean;
+  anchor_task_id: string | null;
+  motzash_completed_at: string | null;
+  completed_at: string | null;
+}
+
+/** משימה (Task) */
+export interface Task {
+  id: string;
+  user_id: string;
+  sprint_id: string | null;
+  title: string;
+  hat: HatType;
+  tier: TaskTier;
+  energy_slot: EnergySlot;
+  done_definition: string;
+  first_micro_step: string;
+  estimated_minutes: number;
+  actual_minutes: number;
+  status: TaskStatus;
+  rollover_count: number;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  google_event_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** קלט ליצירת משימה חדשה */
+export interface CreateTaskInput {
+  title: string;
+  hat: HatType;
+  tier: TaskTier;
+  energy_slot: EnergySlot;
+  done_definition: string;
+  first_micro_step: string;
+  estimated_minutes: number;
+  sprint_id?: string | null;
+  scheduled_start?: string | null;
+  scheduled_end?: string | null;
+}
+
+/** קלט לעדכון משימה קיימת */
+export type UpdateTaskInput = Partial<Omit<Task, 'id' | 'user_id' | 'created_at'>>;
+
+/** תבנית משימה חוזרת למוצ"ש (RecurringTemplate) */
+export interface RecurringTemplate {
+  id: string;
+  user_id: string;
+  title: string;
+  hat: HatType;
+  tier: TaskTier;
+  default_estimated_minutes: number;
+  default_done_definition?: string;
+  default_first_micro_step?: string;
+}
+
+/** פריט במגרסת ההסחות (ParkingLotItem) */
+export interface ParkingLotItem {
+  id: string;
+  user_id: string;
+  text: string;
+  captured_during_task_id: string | null;
+  created_at: string;
+  processed: boolean;
+}
+
+/** סשן פוקוס נעול (FocusSession) */
+export interface FocusSession {
+  id: string;
+  task_id: string;
+  started_at: string;
+  ended_at: string | null;
+  planned_minutes: number;
+  actual_minutes: number;
+  extensions_used: 0 | 1;
+  focus_breaks_count: number;
+  outcome: FocusOutcome | null;
+  paused_at?: string | null;
+  accumulated_paused_ms?: number;
+  first_step_done?: boolean;
+}
+
+/** אירוע בציר הזמן (אירוע חיצוני נעול מ-Google Calendar או בלוק ספרינט) */
+export interface CalendarEvent {
+  id: string;
+  source: 'google_external' | 'sprint_block';
+  title: string;
+  start: string;
+  end: string;
+  calendar_id?: string;
+  is_locked: boolean;
+  task_id?: string;
+  hat?: HatType;
+  tier?: TaskTier;
+  is_anchor?: boolean;
+}
+
+/** מצב סנכרון מול Google Calendar */
+export interface CalendarSyncState {
+  status: 'disconnected' | 'syncing' | 'synced' | 'error';
+  last_synced_at: string | null;
+  sync_token: string | null;
+  error_message: string | null;
+}
+
+/** סיכום קיבולת בוקר ובדיקת ריאליות */
+export interface CapacitySummary {
+  morning_peak_total_minutes: number;
+  external_blocked_minutes: number;
+  morning_peak_available_minutes: number;
+  planned_morning_minutes: number;
+  remaining_morning_minutes: number;
+  errands_planned_minutes: number;
+  errands_cap_minutes: number;
+  is_morning_overloaded: boolean;
+  is_errands_over_cap: boolean;
+  recommended_buffer_minutes: number;
+}
+
+/** מדדי התקדמות ושער חובה למסך היום */
+export interface SprintProgress {
+  must_done: number;
+  must_total: number;
+  must_percent: number;
+  buffer_done: number;
+  buffer_total: number;
+  buffer_percent: number;
+  obligation_gate_unlocked: boolean;
+}
+
+/** סיכום סגירת שני בערב */
+export interface SprintWrapUpSummary {
+  progress: SprintProgress;
+  planned_minutes_total: number;
+  actual_minutes_total: number;
+  variance_minutes: number;
+  completed_tasks: Task[];
+  unfinished_tasks: Task[];
+  repeated_rollover_tasks: Task[];
+  total_focus_breaks: number;
+}
+
+/** תוצאת בדיקת התנגשות שיבוץ ביומן */
+export interface SlotConflictResult {
+  hasConflict: boolean;
+  conflictingEvent: CalendarEvent | null;
+  suggestedStart: string | null;
+}
+
+/** מעטפת אחידה למצבי טעינה / שגיאה / הצלחה */
+export interface AsyncState<T> {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  data: T;
+  error: string | null;
+}
+
+/** חוזה שכבת הנתונים (מאפשר החלפה חלקה בין LocalStorage ל-Supabase) */
+export interface AppSnapshot {
+  settings: UserSettings;
+  activeSprint: WeeklySprint | null;
+  tasks: Task[];
+  templates: RecurringTemplate[];
+  parkingLot: ParkingLotItem[];
+  focusSessions: FocusSession[];
+  activeFocusSession: FocusSession | null;
+  externalEvents: CalendarEvent[];
+}
+
+export interface DataRepository {
+  loadSnapshot(): Promise<AppSnapshot>;
+  saveSnapshot(snapshot: AppSnapshot): Promise<void>;
+  resetAll(): Promise<void>;
+}
+
+/** חוזה ספק היומן (Google Calendar API v3) */
+export interface CalendarProvider {
+  getSyncState(): CalendarSyncState;
+  fetchEvents(rangeStartIso: string, rangeEndIso: string): Promise<CalendarEvent[]>;
+  upsertSprintBlock(task: Task): Promise<string>;
+  deleteSprintBlock(googleEventId: string): Promise<void>;
+}

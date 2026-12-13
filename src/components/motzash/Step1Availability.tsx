@@ -1,0 +1,187 @@
+import { useState, type FormEvent } from 'react';
+import {
+  ArrowLeft, Calendar, CalendarCheck2, CloudOff, Lock, Plus, RefreshCw, Repeat, Trash2,
+} from 'lucide-react';
+import type {
+  CalendarEvent, CalendarSyncState, RecurringTemplate, SprintDayKey, UserSettings,
+} from '../../types';
+import { calculateDayExternalBlockedMorningMinutes } from '../../lib/capacityEngine';
+import {
+  combineDateAndTimeIso, formatHebrewFullDate, formatMinutesAsHoursHebrew, formatTime24h, getSprintDayDateIso, parseTimeToMinutes,
+} from '../../lib/dateUtils';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ErrorBanner } from '../ui/AsyncStateView';
+
+interface Step1AvailabilityProps {
+  weekStartDate: string;
+  settings: UserSettings;
+  externalEvents: CalendarEvent[];
+  calendarSync: CalendarSyncState;
+  templates: RecurringTemplate[];
+  templatesLoaded: boolean;
+  onSyncCalendar: () => Promise<void>;
+  onConnectCalendar: () => Promise<void>;
+  onAddManualBlock: (input: { title: string; start: string; end: string }) => Promise<void>;
+  onDeleteManualBlock: (id: string) => Promise<void>;
+  onLoadTemplates: () => Promise<void>;
+  onNext: () => void;
+}
+
+export function Step1Availability({
+  weekStartDate, settings, externalEvents, calendarSync, templates, templatesLoaded,
+  onSyncCalendar, onConnectCalendar, onAddManualBlock, onDeleteManualBlock, onLoadTemplates, onNext,
+}: Step1AvailabilityProps) {
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [blockTitle, setBlockTitle] = useState('');
+  const [blockDay, setBlockDay] = useState<SprintDayKey>('sunday');
+  const [blockStart, setBlockStart] = useState('10:00');
+  const [blockEnd, setBlockEnd] = useState('11:00');
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+
+  const sundayIso = getSprintDayDateIso(weekStartDate, 'sunday');
+  const mondayIso = getSprintDayDateIso(weekStartDate, 'monday');
+  const dailyPeak = Math.max(0, parseTimeToMinutes(settings.morning_peak_end) - parseTimeToMinutes(settings.morning_peak_start));
+  const sundayBlocked = calculateDayExternalBlockedMorningMinutes(sundayIso, settings, externalEvents);
+  const mondayBlocked = calculateDayExternalBlockedMorningMinutes(mondayIso, settings, externalEvents);
+  const dayEvents = externalEvents.filter((ev) => ev.start.slice(0, 10) === sundayIso || ev.start.slice(0, 10) === mondayIso);
+
+  const handleManualSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!blockTitle.trim()) {
+      setManualError('יש להזין כותרת לחסימה.');
+      return;
+    }
+    if (parseTimeToMinutes(blockEnd) <= parseTimeToMinutes(blockStart)) {
+      setManualError('שעת הסיום חייבת להיות מאוחרת משעת ההתחלה.');
+      return;
+    }
+    setManualError(null);
+    const targetDate = blockDay === 'sunday' ? sundayIso : mondayIso;
+    await onAddManualBlock({
+      title: blockTitle.trim(),
+      start: combineDateAndTimeIso(targetDate, blockStart),
+      end: combineDateAndTimeIso(targetDate, blockEnd),
+    });
+    setBlockTitle('');
+    setShowManualForm(false);
+  };
+
+  return (
+    <div className="space-y-4 text-start">
+      {calendarSync.status === 'error' && (
+        <ErrorBanner message="היומן לא זמין כרגע – ניתן להמשיך בתכנון ידני" onRetry={() => void onSyncCalendar()} />
+      )}
+
+      <Card variant="default" padding="md" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
+            <h3 className="text-sm font-bold text-[#2E241C]">זמינות בוקר ויומן Google Calendar</h3>
+          </div>
+          {calendarSync.status === 'disconnected' ? (
+            <Button variant="outline" size="sm" onClick={() => void onConnectCalendar()}>חבר Google Calendar</Button>
+          ) : (
+            <Button variant="outline" size="sm" loading={calendarSync.status === 'syncing'} onClick={() => void onSyncCalendar()}>
+              {calendarSync.status !== 'syncing' && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span>משוך אירועים</span>
+            </Button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#5E5045]">
+          {calendarSync.status === 'synced' ? (
+            <>
+              <CalendarCheck2 className="h-4 w-4 text-[#4A6B42]" aria-hidden="true" />
+              <span className="font-medium text-[#4A6B42]">היומן מסונכרן</span>
+            </>
+          ) : (
+            <>
+              <CloudOff className="h-4 w-4 text-[#8C7D70] shrink-0" aria-hidden="true" />
+              <span>עבודה במצב תכנון ידני — שעות שיא בוקר:</span>
+              <span dir="ltr" className="tabular-nums font-semibold text-[#2E241C] whitespace-nowrap">{settings.morning_peak_start}–{settings.morning_peak_end}</span>
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {[
+            { label: formatHebrewFullDate(sundayIso), available: Math.max(0, dailyPeak - sundayBlocked), blocked: sundayBlocked },
+            { label: formatHebrewFullDate(mondayIso), available: Math.max(0, dailyPeak - mondayBlocked), blocked: mondayBlocked },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-2.5">
+              <p className="text-xs font-bold text-[#2E241C]">{item.label}</p>
+              <p className="mt-1 text-xs text-[#4A6B42] font-semibold">פנוי בשיא הריכוז: {formatMinutesAsHoursHebrew(item.available)}</p>
+              {item.blocked > 0 && <p className="mt-0.5 text-[11px] text-[#8C7D70]">חסום ביומן: {formatMinutesAsHoursHebrew(item.blocked)}</p>}
+            </div>
+          ))}
+        </div>
+
+        {dayEvents.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <p className="text-xs font-semibold text-[#5E5045]">חסימות יומן בראשון–שני:</p>
+            {dayEvents.map((ev) => (
+              <div key={ev.id} className="flex items-start justify-between gap-2 rounded-lg bg-[#EAE7E1] px-3 py-2 text-xs text-[#5E5045]">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="font-medium text-[#2E241C] leading-snug">{ev.title}</span>
+                  <span dir="ltr" className="tabular-nums text-[#6E6862] whitespace-nowrap">({formatTime24h(ev.start)}–{formatTime24h(ev.end)})</span>
+                </div>
+                {ev.calendar_id === 'manual' && (
+                  <button type="button" onClick={() => void onDeleteManualBlock(ev.id)} aria-label={`מחק חסימה ${ev.title}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6E6862] hover:text-[#B44332] cursor-pointer shrink-0">
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div>
+          <Button variant="ghost" size="sm" onClick={() => setShowManualForm((p) => !p)}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>הוסף חסימת יומן ידנית</span>
+          </Button>
+          {showManualForm && (
+            <form onSubmit={handleManualSubmit} className="mt-2 grid grid-cols-1 sm:grid-cols-4 gap-2 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5">
+              {manualError && (
+                <p role="alert" className="col-span-1 sm:col-span-4 text-xs font-medium text-[#B44332]">
+                  {manualError}
+                </p>
+              )}
+              <input type="text" value={blockTitle} onChange={(e) => setBlockTitle(e.target.value)} placeholder="כותרת החסימה..." className="col-span-1 sm:col-span-4 h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs" />
+              <select value={blockDay} onChange={(e) => setBlockDay(e.target.value as SprintDayKey)} className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs">
+                <option value="sunday">ראשון</option>
+                <option value="monday">שני</option>
+              </select>
+              <input type="time" dir="ltr" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
+              <input type="time" dir="ltr" value={blockEnd} onChange={(e) => setBlockEnd(e.target.value)} className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
+              <Button type="submit" variant="primary" size="sm">הוסף</Button>
+            </form>
+          )}
+        </div>
+      </Card>
+
+      {templates.length > 0 && (
+        <Card variant="muted" padding="md" className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-[#2E241C]">
+              <Repeat className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
+              <span>תבניות קבועות לספרינט (<span dir="ltr" className="tabular-nums">{templates.length}</span>)</span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#5E5045]">{templatesLoaded ? 'התבניות הקבועות נטענו לסל המשימות שלך.' : 'טען אוטומטית את משימות ההוראה והאולפן השבועיות הקבועות.'}</p>
+          </div>
+          <Button variant={templatesLoaded ? 'outline' : 'caramel'} size="sm" loading={loadingTemplates} disabled={templatesLoaded} onClick={async () => { setLoadingTemplates(true); try { await onLoadTemplates(); } finally { setLoadingTemplates(false); } }}>
+            {templatesLoaded ? 'נטענו לסל' : 'טען תבניות קבועות'}
+          </Button>
+        </Card>
+      )}
+
+      <Button variant="primary" size="lg" fullWidth onClick={onNext}>
+        <span>המשך לשלב 2: בניית סל משימות</span>
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}

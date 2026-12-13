@@ -1,0 +1,485 @@
+import type {
+  AppSnapshot,
+  CalendarEvent,
+  DataRepository,
+  EnergySlot,
+  FocusOutcome,
+  FocusSession,
+  HatType,
+  ParkingLotItem,
+  RecurringTemplate,
+  SprintStatus,
+  Task,
+  TaskStatus,
+  TaskTier,
+  UserSettings,
+  WeeklySprint,
+} from '../types';
+import { DEFAULT_SETTINGS } from '../lib/constants';
+import { createEmptySnapshot } from '../lib/seedData';
+
+const STORAGE_KEY = 'ready_for_tuesday_snapshot_v1';
+const CORRUPTED_BACKUP_KEY = 'ready_for_tuesday_corrupted_backup_v1';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
+function isHatType(value: unknown): value is HatType {
+  return (
+    value === 'teaching' ||
+    value === 'studio' ||
+    value === 'home_errands' ||
+    value === 'personal_projects'
+  );
+}
+
+function isTaskTier(value: unknown): value is TaskTier {
+  return (
+    value === 'must_this_week' ||
+    value === 'buffer_next_week' ||
+    value === 'errand' ||
+    value === 'bonus_project'
+  );
+}
+
+function isEnergySlot(value: unknown): value is EnergySlot {
+  return value === 'morning_peak' || value === 'afternoon_light';
+}
+
+function isTaskStatus(value: unknown): value is TaskStatus {
+  return (
+    value === 'backlog' ||
+    value === 'planned' ||
+    value === 'in_progress' ||
+    value === 'done'
+  );
+}
+
+function isSprintStatus(value: unknown): value is SprintStatus {
+  return value === 'planning' || value === 'active' || value === 'completed';
+}
+
+function isFocusOutcome(value: unknown): value is FocusOutcome {
+  return (
+    value === 'completed' ||
+    value === 'paused' ||
+    value === 'stopped_at_limit'
+  );
+}
+
+function validateSettings(raw: unknown): UserSettings | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.user_id) ||
+    !isString(raw.morning_peak_start) ||
+    !isString(raw.morning_peak_end) ||
+    !isString(raw.afternoon_end) ||
+    !isNumber(raw.daily_home_errands_cap_minutes) ||
+    !Array.isArray(raw.selected_calendar_ids) ||
+    !raw.selected_calendar_ids.every(isString) ||
+    !isNullableString(raw.write_calendar_id)
+  ) {
+    return null;
+  }
+
+  return {
+    user_id: raw.user_id,
+    morning_peak_start: raw.morning_peak_start,
+    morning_peak_end: raw.morning_peak_end,
+    afternoon_end: raw.afternoon_end,
+    daily_home_errands_cap_minutes: raw.daily_home_errands_cap_minutes,
+    selected_calendar_ids: [...raw.selected_calendar_ids],
+    write_calendar_id: raw.write_calendar_id,
+    os_focus_shortcut_url: isString(raw.os_focus_shortcut_url)
+      ? raw.os_focus_shortcut_url
+      : DEFAULT_SETTINGS.os_focus_shortcut_url,
+  };
+}
+
+function validateSprint(raw: unknown): WeeklySprint | null {
+  if (raw === null) {
+    return null;
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.id) ||
+    !isString(raw.user_id) ||
+    !isString(raw.week_start_date) ||
+    !isSprintStatus(raw.status) ||
+    !isBoolean(raw.has_active_studio_project) ||
+    !isNullableString(raw.anchor_task_id) ||
+    !isNullableString(raw.motzash_completed_at) ||
+    !isNullableString(raw.completed_at)
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    user_id: raw.user_id,
+    week_start_date: raw.week_start_date,
+    status: raw.status,
+    has_active_studio_project: raw.has_active_studio_project,
+    anchor_task_id: raw.anchor_task_id,
+    motzash_completed_at: raw.motzash_completed_at,
+    completed_at: raw.completed_at,
+  };
+}
+
+function validateTask(raw: unknown): Task | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.id) ||
+    !isString(raw.user_id) ||
+    !isNullableString(raw.sprint_id) ||
+    !isString(raw.title) ||
+    !isHatType(raw.hat) ||
+    !isTaskTier(raw.tier) ||
+    !isEnergySlot(raw.energy_slot) ||
+    !isString(raw.done_definition) ||
+    !isString(raw.first_micro_step) ||
+    !isNumber(raw.estimated_minutes) ||
+    !isNumber(raw.actual_minutes) ||
+    !isTaskStatus(raw.status) ||
+    !isNumber(raw.rollover_count) ||
+    !isNullableString(raw.scheduled_start) ||
+    !isNullableString(raw.scheduled_end) ||
+    !isNullableString(raw.google_event_id) ||
+    !isString(raw.created_at) ||
+    !isString(raw.updated_at)
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    user_id: raw.user_id,
+    sprint_id: raw.sprint_id,
+    title: raw.title,
+    hat: raw.hat,
+    tier: raw.tier,
+    energy_slot: raw.energy_slot,
+    done_definition: raw.done_definition,
+    first_micro_step: raw.first_micro_step,
+    estimated_minutes: raw.estimated_minutes,
+    actual_minutes: raw.actual_minutes,
+    status: raw.status,
+    rollover_count: raw.rollover_count,
+    scheduled_start: raw.scheduled_start,
+    scheduled_end: raw.scheduled_end,
+    google_event_id: raw.google_event_id,
+    created_at: raw.created_at,
+    updated_at: raw.updated_at,
+  };
+}
+
+function validateTemplate(raw: unknown): RecurringTemplate | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.id) ||
+    !isString(raw.user_id) ||
+    !isString(raw.title) ||
+    !isHatType(raw.hat) ||
+    !isTaskTier(raw.tier) ||
+    !isNumber(raw.default_estimated_minutes)
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    user_id: raw.user_id,
+    title: raw.title,
+    hat: raw.hat,
+    tier: raw.tier,
+    default_estimated_minutes: raw.default_estimated_minutes,
+    default_done_definition: isString(raw.default_done_definition)
+      ? raw.default_done_definition
+      : undefined,
+    default_first_micro_step: isString(raw.default_first_micro_step)
+      ? raw.default_first_micro_step
+      : undefined,
+  };
+}
+
+function validateParkingItem(raw: unknown): ParkingLotItem | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.id) ||
+    !isString(raw.user_id) ||
+    !isString(raw.text) ||
+    !isNullableString(raw.captured_during_task_id) ||
+    !isString(raw.created_at) ||
+    !isBoolean(raw.processed)
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    user_id: raw.user_id,
+    text: raw.text,
+    captured_during_task_id: raw.captured_during_task_id,
+    created_at: raw.created_at,
+    processed: raw.processed,
+  };
+}
+
+function validateFocusSession(raw: unknown): FocusSession | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const extensionsUsed =
+    raw.extensions_used === 0 || raw.extensions_used === 1
+      ? raw.extensions_used
+      : null;
+  const outcome: FocusOutcome | null | undefined =
+    raw.outcome === null
+      ? null
+      : isFocusOutcome(raw.outcome)
+        ? raw.outcome
+        : undefined;
+
+  if (
+    !isString(raw.id) ||
+    !isString(raw.task_id) ||
+    !isString(raw.started_at) ||
+    !isNullableString(raw.ended_at) ||
+    !isNumber(raw.planned_minutes) ||
+    !isNumber(raw.actual_minutes) ||
+    extensionsUsed === null ||
+    !isNumber(raw.focus_breaks_count) ||
+    outcome === undefined
+  ) {
+    return null;
+  }
+
+  return {
+    id: raw.id,
+    task_id: raw.task_id,
+    started_at: raw.started_at,
+    ended_at: raw.ended_at,
+    planned_minutes: raw.planned_minutes,
+    actual_minutes: raw.actual_minutes,
+    extensions_used: extensionsUsed,
+    focus_breaks_count: raw.focus_breaks_count,
+    outcome,
+    paused_at:
+      raw.paused_at === undefined
+        ? null
+        : isNullableString(raw.paused_at)
+          ? raw.paused_at
+          : null,
+    accumulated_paused_ms: isNumber(raw.accumulated_paused_ms)
+      ? raw.accumulated_paused_ms
+      : 0,
+    first_step_done: isBoolean(raw.first_step_done)
+      ? raw.first_step_done
+      : false,
+  };
+}
+
+function validateCalendarEvent(raw: unknown): CalendarEvent | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const source =
+    raw.source === 'google_external' || raw.source === 'sprint_block'
+      ? raw.source
+      : null;
+  if (
+    !isString(raw.id) ||
+    source === null ||
+    !isString(raw.title) ||
+    !isString(raw.start) ||
+    !isString(raw.end) ||
+    !isBoolean(raw.is_locked)
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    source,
+    title: raw.title,
+    start: raw.start,
+    end: raw.end,
+    is_locked: raw.is_locked,
+    calendar_id: isString(raw.calendar_id) ? raw.calendar_id : undefined,
+    task_id: isString(raw.task_id) ? raw.task_id : undefined,
+    hat: isHatType(raw.hat) ? raw.hat : undefined,
+    tier: isTaskTier(raw.tier) ? raw.tier : undefined,
+    is_anchor: isBoolean(raw.is_anchor) ? raw.is_anchor : undefined,
+  };
+}
+
+function validateArray<T>(
+  raw: unknown,
+  validator: (item: unknown) => T | null,
+): T[] | null {
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const result: T[] = [];
+  for (const item of raw) {
+    const validated = validator(item);
+    if (!validated) {
+      return null;
+    }
+    result.push(validated);
+  }
+  return result;
+}
+
+export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const settings = validateSettings(raw.settings);
+  if (!settings) {
+    return null;
+  }
+  if (raw.activeSprint !== null && raw.activeSprint !== undefined) {
+    const sprint = validateSprint(raw.activeSprint);
+    if (!sprint) {
+      return null;
+    }
+  }
+  const activeSprint =
+    raw.activeSprint === null || raw.activeSprint === undefined
+      ? null
+      : validateSprint(raw.activeSprint);
+  const tasks = validateArray(raw.tasks, validateTask);
+  const templates = validateArray(raw.templates, validateTemplate);
+  const parkingLot = validateArray(raw.parkingLot, validateParkingItem);
+  const focusSessions = validateArray(raw.focusSessions, validateFocusSession);
+  const externalEvents = validateArray(raw.externalEvents, validateCalendarEvent);
+
+  let activeFocusSession: FocusSession | null = null;
+  if (raw.activeFocusSession !== null && raw.activeFocusSession !== undefined) {
+    activeFocusSession = validateFocusSession(raw.activeFocusSession);
+    if (!activeFocusSession) {
+      return null;
+    }
+  }
+
+  if (!tasks || !templates || !parkingLot || !focusSessions || !externalEvents) {
+    return null;
+  }
+
+  return {
+    settings,
+    activeSprint,
+    tasks,
+    templates,
+    parkingLot,
+    focusSessions,
+    activeFocusSession,
+    externalEvents,
+  };
+}
+
+export class LocalStorageRepository implements DataRepository {
+  async loadSnapshot(): Promise<AppSnapshot> {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return createEmptySnapshot();
+    }
+
+    let rawJson: string | null = null;
+    try {
+      rawJson = window.localStorage.getItem(STORAGE_KEY);
+    } catch {
+      throw new Error('לא ניתן לגשת לאחסון המקומי בדפדפן.');
+    }
+
+    if (!rawJson) {
+      return createEmptySnapshot();
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawJson) as unknown;
+    } catch {
+      this.backupCorruptedPayload(rawJson);
+      throw new Error(
+        'הנתונים השמורים בדפדפן אינם תקינים. יצרנו גיבוי וניתן לאפס כדי להמשיך.',
+      );
+    }
+
+    const validated = validateAppSnapshot(parsed);
+    if (!validated) {
+      this.backupCorruptedPayload(rawJson);
+      throw new Error(
+        'מבנה הנתונים באחסון המקומי פגום. יצרנו גיבוי בטוח וניתן לאפס את הנתונים.',
+      );
+    }
+
+    return validated;
+  }
+
+  async saveSnapshot(snapshot: AppSnapshot): Promise<void> {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+
+    const validated = validateAppSnapshot(snapshot);
+    if (!validated) {
+      throw new Error('נתוני הספרינט אינם תקינים ולא ניתן לשמור אותם.');
+    }
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(validated));
+    } catch (error) {
+      if (
+        error instanceof DOMException &&
+        (error.name === 'QuotaExceededError' || error.code === 22)
+      ) {
+        throw new Error(
+          'נפח האחסון המקומי בדפדפן מלא. מחק משימות ישנות או אפס נתונים כדי לשמור.',
+        );
+      }
+      throw new Error('שגיאה בשמירת הנתונים לאחסון המקומי בדפדפן.');
+    }
+  }
+
+  async resetAll(): Promise<void> {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      throw new Error('לא ניתן לנקות את האחסון המקומי בדפדפן.');
+    }
+  }
+
+  private backupCorruptedPayload(rawJson: string): void {
+    try {
+      window.localStorage.setItem(CORRUPTED_BACKUP_KEY, rawJson);
+    } catch {
+      // Ignore backup write failures if storage is full or locked
+    }
+  }
+}

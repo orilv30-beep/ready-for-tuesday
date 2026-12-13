@@ -1,0 +1,1421 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  AppSnapshot,
+  AsyncState,
+  CalendarEvent,
+  CalendarSyncState,
+  CapacitySummary,
+  CreateTaskInput,
+  DataRepository,
+  FocusOutcome,
+  FocusSession,
+  ParkingLotItem,
+  RecurringTemplate,
+  SprintProgress,
+  Task,
+  UpdateTaskInput,
+  UserSettings,
+  WeeklySprint,
+} from '../types';
+import { calculateSprintCapacity } from '../lib/capacityEngine';
+import {
+  addMinutesToIso,
+  combineDateAndTimeIso,
+  formatTime24h,
+  getSprintDayDateIso,
+  getUpcomingSundayIso,
+  intervalsOverlap,
+  parseTimeToMinutes,
+} from '../lib/dateUtils';
+import {
+  calculateSprintProgress,
+  canScheduleTaskInSlot,
+  canUseFocusExtension,
+  selectActiveTask,
+} from '../lib/gatekeeperEngine';
+import {
+  createEmptySnapshot,
+  createExampleSprintSnapshot,
+} from '../lib/seedData';
+import {
+  closeSprintAndRollover,
+  instantiateTasksFromTemplates,
+  splitTaskIntoTwo,
+} from '../lib/sprintLifecycle';
+import { googleCalendarService } from '../services/googleCalendarService';
+import { LocalStorageRepository } from '../services/localStorageRepository';
+import { getActiveStorageMode, resolveRepository } from '../services/repository';
+
+export interface MotzashSprintPayload {
+  weekStartDate: string;
+  hasActiveStudioProject: boolean;
+  selectedTaskIds: string[];
+  anchorTaskId: string | null;
+  anchorMicroStep?: string;
+  anchorDoneDefinition?: string;
+  activateNow: boolean;
+}
+
+export interface SprintContextValue {
+  asyncState: AsyncState<AppSnapshot>;
+  settings: UserSettings;
+  activeSprint: WeeklySprint | null;
+  tasks: Task[];
+  templates: RecurringTemplate[];
+  parkingLot: ParkingLotItem[];
+  focusSessions: FocusSession[];
+  activeFocusSession: FocusSession | null;
+  externalEvents: CalendarEvent[];
+  calendarSync: CalendarSyncState;
+  storageMode: 'local' | 'supabase';
+  progress: SprintProgress;
+  sprintCapacity: CapacitySummary;
+  activeTask: Task | null;
+  obligationOverrideActive: boolean;
+  actionError: string | null;
+  clearActionError: () => void;
+  reload: () => Promise<void>;
+  createTask: (input: CreateTaskInput) => Promise<Task>;
+  updateTask: (taskId: string, patch: UpdateTaskInput) => Promise<void>;
+  deleteTask: (taskId: string) => Promise<void>;
+  toggleTaskInSprint: (taskId: string) => Promise<void>;
+  toggleTaskDone: (taskId: string) => Promise<void>;
+  setActiveAnchorTask: (taskId: string) => Promise<void>;
+  scheduleTaskBlock: (
+    taskId: string,
+    startIso: string,
+    endIso: string,
+  ) => Promise<void>;
+  unscheduleTaskBlock: (taskId: string) => Promise<void>;
+  splitStuckTask: (taskId: string) => Promise<void>;
+  createTemplate: (
+    input: Omit<RecurringTemplate, 'id' | 'user_id'>,
+  ) => Promise<RecurringTemplate>;
+  updateTemplate: (
+    id: string,
+    patch: Partial<Omit<RecurringTemplate, 'id' | 'user_id'>>,
+  ) => Promise<void>;
+  deleteTemplate: (id: string) => Promise<void>;
+  applyRecurringTemplatesToSprint: (sprintId?: string) => Promise<Task[]>;
+  startOrUpdateMotzashSprint: (
+    payload: MotzashSprintPayload,
+  ) => Promise<WeeklySprint>;
+  toggleStudioProjectMode: (enabled: boolean) => Promise<void>;
+  completeMondayWrapUp: () => Promise<{
+    closedSprint: WeeklySprint;
+    rolledOverCount: number;
+    flaggedForSplitIds: string[];
+  } | null>;
+  startFocusSession: (taskId: string) => Promise<FocusSession | null>;
+  pauseFocusSession: () => Promise<void>;
+  resumeFocusSession: () => Promise<void>;
+  extendFocusSession: () => Promise<void>;
+  recordFocusBreak: () => Promise<void>;
+  toggleFocusFirstStepDone: () => Promise<void>;
+  finishFocusSession: (
+    outcome: FocusOutcome,
+    actualMinutes: number,
+  ) => Promise<void>;
+  exitFocusTemporarily: () => Promise<void>;
+  addParkingLotItem: (
+    text: string,
+    capturedDuringTaskId?: string | null,
+  ) => Promise<void>;
+  toggleParkingLotProcessed: (id: string) => Promise<void>;
+  deleteParkingLotItem: (id: string) => Promise<void>;
+  grantObligationOverride: () => void;
+  revokeObligationOverride: () => void;
+  syncGoogleCalendar: (
+    rangeStartIso?: string,
+    rangeEndIso?: string,
+  ) => Promise<void>;
+  connectGoogleCalendar: () => Promise<void>;
+  disconnectGoogleCalendar: () => void;
+  addManualExternalEvent: (input: {
+    title: string;
+    start: string;
+    end: string;
+  }) => Promise<void>;
+  deleteManualExternalEvent: (id: string) => Promise<void>;
+  updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
+  loadExampleSprint: () => Promise<void>;
+  resetAllData: () => Promise<void>;
+}
+
+const SprintContext = createContext<SprintContextValue | null>(null);
+
+function createId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function SprintProvider({ children }: { children: ReactNode }) {
+  const repoRef = useRef<DataRepository>(new LocalStorageRepository());
+  const [storageMode, setStorageMode] = useState<'local' | 'supabase'>('local');
+  const [asyncState, setAsyncState] = useState<AsyncState<AppSnapshot>>({
+    status: 'loading',
+    data: createEmptySnapshot(),
+    error: null,
+  });
+  const snapshotRef = useRef<AppSnapshot>(asyncState.data);
+  snapshotRef.current = asyncState.data;
+
+  const [calendarSync, setCalendarSync] = useState<CalendarSyncState>(() =>
+    googleCalendarService.getSyncState(),
+  );
+  const [obligationOverrideActive, setObligationOverrideActive] =
+    useState<boolean>(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const clearActionError = useCallback(() => {
+    setActionError(null);
+  }, []);
+
+  const reload = useCallback(async () => {
+    setAsyncState((prev) => ({ ...prev, status: 'loading', error: null }));
+    try {
+      const repo = await resolveRepository();
+      repoRef.current = repo;
+      setStorageMode(getActiveStorageMode());
+      const loaded = await repo.loadSnapshot();
+      snapshotRef.current = loaded;
+      setAsyncState({ status: 'success', data: loaded, error: null });
+      setCalendarSync(googleCalendarService.getSyncState());
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'לא הצלחנו לטעון את נתוני הספרינט.';
+      setAsyncState((prev) => ({
+        status: 'error',
+        data: prev.data,
+        error: message,
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const commitSnapshot = useCallback(
+    async (
+      updater: (prev: AppSnapshot) => AppSnapshot,
+      fallbackMessage = 'אירעה שגיאה בשמירת השינוי.',
+    ): Promise<boolean> => {
+      const previous = snapshotRef.current;
+      const next = updater(previous);
+      snapshotRef.current = next;
+      setAsyncState({ status: 'success', data: next, error: null });
+      setActionError(null);
+
+      try {
+        await repoRef.current.saveSnapshot(next);
+        return true;
+      } catch (error) {
+        snapshotRef.current = previous;
+        setAsyncState({ status: 'success', data: previous, error: null });
+        const message =
+          error instanceof Error ? error.message : fallbackMessage;
+        setActionError(message);
+        return false;
+      }
+    },
+    [],
+  );
+
+  const createTask = useCallback(
+    async (input: CreateTaskInput): Promise<Task> => {
+      const title = input.title.trim();
+      if (!title) {
+        const msg = 'יש להזין שם משימה לפני השמירה.';
+        setActionError(msg);
+        throw new Error(msg);
+      }
+
+      const nowIso = new Date().toISOString();
+      const targetSprintId =
+        input.sprint_id !== undefined ? input.sprint_id : null;
+      const newTask: Task = {
+        id: createId(),
+        user_id: snapshotRef.current.settings.user_id,
+        sprint_id: targetSprintId,
+        title,
+        hat: input.hat,
+        tier: input.tier,
+        energy_slot: input.energy_slot,
+        done_definition:
+          input.done_definition.trim() ||
+          'מספיק טוב (80%) – תוצר מוכן לשימוש',
+        first_micro_step:
+          input.first_micro_step.trim() ||
+          'פתיחת קובץ העבודה והכנת צעד ראשון (2 דק\')',
+        estimated_minutes: Math.max(5, Math.round(input.estimated_minutes)),
+        actual_minutes: 0,
+        status: targetSprintId ? 'planned' : 'backlog',
+        rollover_count: 0,
+        scheduled_start: input.scheduled_start ?? null,
+        scheduled_end: input.scheduled_end ?? null,
+        google_event_id: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        tasks: [...prev.tasks, newTask],
+      }));
+      return newTask;
+    },
+    [commitSnapshot],
+  );
+
+  const updateTask = useCallback(
+    async (taskId: string, patch: UpdateTaskInput): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((task) =>
+          task.id === taskId ? { ...task, ...patch, updated_at: nowIso } : task,
+        ),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const deleteTask = useCallback(
+    async (taskId: string): Promise<void> => {
+      const existing = snapshotRef.current.tasks.find((t) => t.id === taskId);
+      if (existing?.google_event_id && googleCalendarService.isConnected()) {
+        try {
+          await googleCalendarService.deleteSprintBlock(
+            existing.google_event_id,
+            snapshotRef.current.settings.write_calendar_id,
+          );
+        } catch {
+          // Non-blocking remote cleanup
+        }
+      }
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((task) => task.id !== taskId),
+        activeSprint:
+          prev.activeSprint?.anchor_task_id === taskId
+            ? { ...prev.activeSprint, anchor_task_id: null }
+            : prev.activeSprint,
+        activeFocusSession:
+          prev.activeFocusSession?.task_id === taskId
+            ? null
+            : prev.activeFocusSession,
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const toggleTaskInSprint = useCallback(
+    async (taskId: string): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await commitSnapshot((prev) => {
+        let sprint = prev.activeSprint;
+        if (!sprint) {
+          sprint = {
+            id: createId(),
+            user_id: prev.settings.user_id,
+            week_start_date: getUpcomingSundayIso(),
+            status: 'planning',
+            has_active_studio_project: false,
+            anchor_task_id: null,
+            motzash_completed_at: null,
+            completed_at: null,
+          };
+        }
+
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (!target) {
+          return prev;
+        }
+
+        const isInSprint = target.sprint_id === sprint.id;
+        const updatedTasks = prev.tasks.map((task) => {
+          if (task.id !== taskId) {
+            return task;
+          }
+          if (isInSprint) {
+            return {
+              ...task,
+              sprint_id: null,
+              status: task.status === 'done' ? ('done' as const) : ('backlog' as const),
+              scheduled_start: null,
+              scheduled_end: null,
+              google_event_id: null,
+              updated_at: nowIso,
+            };
+          }
+          return {
+            ...task,
+            sprint_id: sprint.id,
+            status: task.status === 'done' ? ('done' as const) : ('planned' as const),
+            updated_at: nowIso,
+          };
+        });
+
+        const updatedSprint: WeeklySprint =
+          isInSprint && sprint.anchor_task_id === taskId
+            ? { ...sprint, anchor_task_id: null }
+            : sprint;
+
+        return {
+          ...prev,
+          activeSprint: updatedSprint,
+          tasks: updatedTasks,
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const toggleTaskDone = useCallback(
+    async (taskId: string): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((task) => {
+          if (task.id !== taskId) {
+            return task;
+          }
+          const nextDone = task.status !== 'done';
+          const nextStatus = nextDone
+            ? 'done'
+            : task.sprint_id
+              ? 'planned'
+              : 'backlog';
+          return {
+            ...task,
+            status: nextStatus,
+            updated_at: nowIso,
+          };
+        }),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const setActiveAnchorTask = useCallback(
+    async (taskId: string): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await commitSnapshot((prev) => {
+        if (!prev.activeSprint) {
+          return prev;
+        }
+        const sprintId = prev.activeSprint.id;
+        return {
+          ...prev,
+          activeSprint: {
+            ...prev.activeSprint,
+            anchor_task_id: taskId,
+          },
+          tasks: prev.tasks.map((task) =>
+            task.id === taskId && task.sprint_id === null
+              ? {
+                  ...task,
+                  sprint_id: sprintId,
+                  status: task.status === 'done' ? 'done' : 'planned',
+                  updated_at: nowIso,
+                }
+              : task,
+          ),
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const scheduleTaskBlock = useCallback(
+    async (
+      taskId: string,
+      startIso: string,
+      endIso: string,
+    ): Promise<void> => {
+      const current = snapshotRef.current;
+      const task = current.tasks.find((t) => t.id === taskId);
+      if (!task) {
+        return;
+      }
+
+      const startMs = new Date(startIso).getTime();
+      const endMs = new Date(endIso).getTime();
+      if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+        setActionError('טווח השעות שנבחר לשיבוץ אינו תקין.');
+        return;
+      }
+
+      const startMinutes = parseTimeToMinutes(formatTime24h(startIso));
+      const peakStart = parseTimeToMinutes(current.settings.morning_peak_start);
+      const peakEnd = parseTimeToMinutes(current.settings.morning_peak_end);
+      const isInMorningPeak =
+        startMinutes >= peakStart && startMinutes < peakEnd;
+
+      if (isInMorningPeak) {
+        const slotCheck = canScheduleTaskInSlot(task, 'morning_peak');
+        if (!slotCheck.allowed) {
+          setActionError(
+            slotCheck.reason ??
+              'משימת בית וסידורים לא יכולה להשתבץ בחלון הבוקר.',
+          );
+          return;
+        }
+      }
+
+      const conflicting = current.externalEvents.find((ev) => {
+        const evStart = new Date(ev.start).getTime();
+        const evEnd = new Date(ev.end).getTime();
+        return intervalsOverlap(startMs, endMs, evStart, evEnd);
+      });
+      if (conflicting) {
+        setActionError(
+          `קיימת התנגשות עם האירוע הנעול "${conflicting.title}".`,
+        );
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      let updatedTask: Task = {
+        ...task,
+        sprint_id: task.sprint_id ?? current.activeSprint?.id ?? null,
+        status:
+          task.status === 'backlog' && current.activeSprint
+            ? 'planned'
+            : task.status,
+        scheduled_start: startIso,
+        scheduled_end: endIso,
+        updated_at: nowIso,
+      };
+
+      if (googleCalendarService.isConnected()) {
+        try {
+          const eventId = await googleCalendarService.upsertSprintBlock(
+            updatedTask,
+            current.settings.write_calendar_id,
+          );
+          updatedTask = {
+            ...updatedTask,
+            google_event_id: eventId,
+          };
+          setCalendarSync(googleCalendarService.getSyncState());
+        } catch (error) {
+          setCalendarSync(googleCalendarService.getSyncState());
+          setActionError(
+            error instanceof Error
+              ? error.message
+              : 'הבלוק נשמר מקומית, אך סנכרון Google Calendar נכשל.',
+          );
+        }
+      }
+
+      const syncedWriteCalId = googleCalendarService.getWriteCalendarId();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings:
+          syncedWriteCalId &&
+          syncedWriteCalId !== prev.settings.write_calendar_id
+            ? { ...prev.settings, write_calendar_id: syncedWriteCalId }
+            : prev.settings,
+        tasks: prev.tasks.map((t) => (t.id === taskId ? updatedTask : t)),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const unscheduleTaskBlock = useCallback(
+    async (taskId: string): Promise<void> => {
+      const current = snapshotRef.current;
+      const existing = current.tasks.find((t) => t.id === taskId);
+      if (!existing) {
+        return;
+      }
+
+      if (existing.google_event_id && googleCalendarService.isConnected()) {
+        try {
+          await googleCalendarService.deleteSprintBlock(
+            existing.google_event_id,
+            current.settings.write_calendar_id,
+          );
+        } catch {
+          // Local unschedule proceeds safely
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                scheduled_start: null,
+                scheduled_end: null,
+                google_event_id: null,
+                updated_at: nowIso,
+              }
+            : t,
+        ),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const splitStuckTask = useCallback(
+    async (taskId: string): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await commitSnapshot((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (!target) {
+          return prev;
+        }
+        const [firstPart, secondPart] = splitTaskIntoTwo(
+          target,
+          nowIso,
+          createId,
+        );
+        const nextTasks: Task[] = [];
+        for (const task of prev.tasks) {
+          if (task.id === taskId) {
+            nextTasks.push(firstPart, secondPart);
+          } else {
+            nextTasks.push(task);
+          }
+        }
+        return {
+          ...prev,
+          tasks: nextTasks,
+          activeSprint:
+            prev.activeSprint?.anchor_task_id === taskId
+              ? { ...prev.activeSprint, anchor_task_id: null }
+              : prev.activeSprint,
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const createTemplate = useCallback(
+    async (
+      input: Omit<RecurringTemplate, 'id' | 'user_id'>,
+    ): Promise<RecurringTemplate> => {
+      const template: RecurringTemplate = {
+        ...input,
+        id: createId(),
+        user_id: snapshotRef.current.settings.user_id,
+        title: input.title.trim(),
+      };
+      await commitSnapshot((prev) => ({
+        ...prev,
+        templates: [...prev.templates, template],
+      }));
+      return template;
+    },
+    [commitSnapshot],
+  );
+
+  const updateTemplate = useCallback(
+    async (
+      id: string,
+      patch: Partial<Omit<RecurringTemplate, 'id' | 'user_id'>>,
+    ): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        templates: prev.templates.map((tpl) =>
+          tpl.id === id ? { ...tpl, ...patch } : tpl,
+        ),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const deleteTemplate = useCallback(
+    async (id: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        templates: prev.templates.filter((tpl) => tpl.id !== id),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const applyRecurringTemplatesToSprint = useCallback(
+    async (sprintId?: string): Promise<Task[]> => {
+      const nowIso = new Date().toISOString();
+      let createdTasks: Task[] = [];
+
+      await commitSnapshot((prev) => {
+        let targetSprint = prev.activeSprint;
+        if (!targetSprint) {
+          targetSprint = {
+            id: sprintId ?? createId(),
+            user_id: prev.settings.user_id,
+            week_start_date: getUpcomingSundayIso(),
+            status: 'planning',
+            has_active_studio_project: false,
+            anchor_task_id: null,
+            motzash_completed_at: null,
+            completed_at: null,
+          };
+        }
+        const resolvedSprintId = sprintId ?? targetSprint.id;
+        createdTasks = instantiateTasksFromTemplates(
+          prev.templates,
+          prev.tasks,
+          resolvedSprintId,
+          prev.settings.user_id,
+          nowIso,
+          createId,
+        );
+        if (createdTasks.length === 0 && prev.activeSprint) {
+          return prev;
+        }
+        return {
+          ...prev,
+          activeSprint: targetSprint,
+          tasks: [...prev.tasks, ...createdTasks],
+        };
+      });
+
+      return createdTasks;
+    },
+    [commitSnapshot],
+  );
+
+  const startOrUpdateMotzashSprint = useCallback(
+    async (payload: MotzashSprintPayload): Promise<WeeklySprint> => {
+      const nowIso = new Date().toISOString();
+      let resultingSprint: WeeklySprint = {
+        id: createId(),
+        user_id: snapshotRef.current.settings.user_id,
+        week_start_date: payload.weekStartDate,
+        status: payload.activateNow ? 'active' : 'planning',
+        has_active_studio_project: payload.hasActiveStudioProject,
+        anchor_task_id: payload.anchorTaskId,
+        motzash_completed_at: payload.activateNow ? nowIso : null,
+        completed_at: null,
+      };
+
+      await commitSnapshot((prev) => {
+        const baseSprint =
+          prev.activeSprint && prev.activeSprint.status !== 'completed'
+            ? prev.activeSprint
+            : resultingSprint;
+
+        resultingSprint = {
+          ...baseSprint,
+          week_start_date: payload.weekStartDate,
+          has_active_studio_project: payload.hasActiveStudioProject,
+          anchor_task_id: payload.anchorTaskId,
+          status: payload.activateNow ? 'active' : 'planning',
+          motzash_completed_at: payload.activateNow
+            ? nowIso
+            : baseSprint.motzash_completed_at,
+        };
+
+        const selectedIds = new Set(payload.selectedTaskIds);
+        if (payload.anchorTaskId) {
+          selectedIds.add(payload.anchorTaskId);
+        }
+
+        const updatedTasks = prev.tasks.map((task) => {
+          if (selectedIds.has(task.id)) {
+            const isAnchor = task.id === payload.anchorTaskId;
+            return {
+              ...task,
+              sprint_id: resultingSprint.id,
+              status:
+                task.status === 'done'
+                  ? ('done' as const)
+                  : task.status === 'in_progress'
+                    ? ('in_progress' as const)
+                    : ('planned' as const),
+              first_micro_step:
+                isAnchor && payload.anchorMicroStep !== undefined
+                  ? payload.anchorMicroStep
+                  : task.first_micro_step,
+              done_definition:
+                isAnchor && payload.anchorDoneDefinition !== undefined
+                  ? payload.anchorDoneDefinition
+                  : task.done_definition,
+              updated_at: nowIso,
+            };
+          }
+
+          if (task.sprint_id === resultingSprint.id) {
+            return {
+              ...task,
+              sprint_id: null,
+              status:
+                task.status === 'done' ? ('done' as const) : ('backlog' as const),
+              scheduled_start: null,
+              scheduled_end: null,
+              google_event_id: null,
+              updated_at: nowIso,
+            };
+          }
+
+          return task;
+        });
+
+        return {
+          ...prev,
+          activeSprint: resultingSprint,
+          tasks: updatedTasks,
+        };
+      });
+
+      setObligationOverrideActive(false);
+      return resultingSprint;
+    },
+    [commitSnapshot],
+  );
+
+  const toggleStudioProjectMode = useCallback(
+    async (enabled: boolean): Promise<void> => {
+      await commitSnapshot((prev) => {
+        if (!prev.activeSprint) {
+          return prev;
+        }
+        return {
+          ...prev,
+          activeSprint: {
+            ...prev.activeSprint,
+            has_active_studio_project: enabled,
+          },
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const completeMondayWrapUp = useCallback(async () => {
+    const current = snapshotRef.current;
+    if (!current.activeSprint) {
+      return null;
+    }
+    const nowIso = new Date().toISOString();
+    const result = closeSprintAndRollover(
+      current.activeSprint,
+      current.tasks,
+      nowIso,
+    );
+
+    await commitSnapshot((prev) => ({
+      ...prev,
+      activeSprint: null,
+      activeFocusSession: null,
+      tasks: result.updatedTasks,
+    }));
+
+    setObligationOverrideActive(false);
+    return {
+      closedSprint: result.closedSprint,
+      rolledOverCount: result.rolledOverCount,
+      flaggedForSplitIds: result.flaggedForSplitIds,
+    };
+  }, [commitSnapshot]);
+
+  const startFocusSession = useCallback(
+    async (taskId: string): Promise<FocusSession | null> => {
+      const current = snapshotRef.current;
+      const targetTask = current.tasks.find((t) => t.id === taskId);
+      if (!targetTask) {
+        return null;
+      }
+
+      const nowIso = new Date().toISOString();
+      const newSession: FocusSession = {
+        id: createId(),
+        task_id: taskId,
+        started_at: nowIso,
+        ended_at: null,
+        planned_minutes: Math.max(5, targetTask.estimated_minutes),
+        actual_minutes: 0,
+        extensions_used: 0,
+        focus_breaks_count: 0,
+        outcome: null,
+        paused_at: null,
+        accumulated_paused_ms: 0,
+        first_step_done: false,
+      };
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        activeFocusSession: newSession,
+        tasks: prev.tasks.map((task) =>
+          task.id === taskId
+            ? { ...task, status: 'in_progress', updated_at: nowIso }
+            : task,
+        ),
+      }));
+
+      return newSession;
+    },
+    [commitSnapshot],
+  );
+
+  const pauseFocusSession = useCallback(async (): Promise<void> => {
+    const nowIso = new Date().toISOString();
+    await commitSnapshot((prev) => {
+      if (!prev.activeFocusSession || prev.activeFocusSession.paused_at) {
+        return prev;
+      }
+      return {
+        ...prev,
+        activeFocusSession: {
+          ...prev.activeFocusSession,
+          paused_at: nowIso,
+        },
+      };
+    });
+  }, [commitSnapshot]);
+
+  const resumeFocusSession = useCallback(async (): Promise<void> => {
+    const nowMs = Date.now();
+    await commitSnapshot((prev) => {
+      const active = prev.activeFocusSession;
+      if (!active || !active.paused_at) {
+        return prev;
+      }
+      const pausedMs = new Date(active.paused_at).getTime();
+      const pauseDelta = Number.isNaN(pausedMs)
+        ? 0
+        : Math.max(0, nowMs - pausedMs);
+      return {
+        ...prev,
+        activeFocusSession: {
+          ...active,
+          paused_at: null,
+          accumulated_paused_ms:
+            (active.accumulated_paused_ms ?? 0) + pauseDelta,
+        },
+      };
+    });
+  }, [commitSnapshot]);
+
+  const extendFocusSession = useCallback(async (): Promise<void> => {
+    const active = snapshotRef.current.activeFocusSession;
+    if (!active) {
+      return;
+    }
+    if (!canUseFocusExtension(active)) {
+      setActionError('כבר ניצלת את ההארכה החד-פעמית של 15 דקות בסשן זה.');
+      return;
+    }
+    const nowMs = Date.now();
+    await commitSnapshot((prev) => {
+      const current = prev.activeFocusSession;
+      if (!current || !canUseFocusExtension(current)) {
+        return prev;
+      }
+      const startedMs = new Date(current.started_at).getTime();
+      const plannedMs = Math.max(1, current.planned_minutes) * 60_000;
+      const pausedMs = current.paused_at ? new Date(current.paused_at).getTime() : nowMs;
+      const validRefMs = Number.isNaN(pausedMs) ? nowMs : pausedMs;
+      const extraPaused = current.paused_at ? Math.max(0, nowMs - validRefMs) : 0;
+      const activeElapsedBeforeExtend = Number.isNaN(startedMs)
+        ? 0
+        : Math.max(0, validRefMs - startedMs - (current.accumulated_paused_ms ?? 0));
+      const hardStopOvershoot = Math.max(0, activeElapsedBeforeExtend - plannedMs);
+      return {
+        ...prev,
+        activeFocusSession: {
+          ...current,
+          extensions_used: 1,
+          paused_at: null,
+          accumulated_paused_ms:
+            (current.accumulated_paused_ms ?? 0) + extraPaused + hardStopOvershoot,
+        },
+      };
+    });
+  }, [commitSnapshot]);
+
+  const recordFocusBreak = useCallback(async (): Promise<void> => {
+    const nowIso = new Date().toISOString();
+    await commitSnapshot((prev) => {
+      const active = prev.activeFocusSession;
+      if (!active) {
+        return prev;
+      }
+      return {
+        ...prev,
+        activeFocusSession: {
+          ...active,
+          focus_breaks_count: active.focus_breaks_count + 1,
+          paused_at: active.paused_at ?? nowIso,
+        },
+      };
+    });
+  }, [commitSnapshot]);
+
+  const toggleFocusFirstStepDone = useCallback(async (): Promise<void> => {
+    await commitSnapshot((prev) => {
+      const active = prev.activeFocusSession;
+      if (!active) {
+        return prev;
+      }
+      return {
+        ...prev,
+        activeFocusSession: {
+          ...active,
+          first_step_done: !active.first_step_done,
+        },
+      };
+    });
+  }, [commitSnapshot]);
+
+  const finishFocusSession = useCallback(
+    async (outcome: FocusOutcome, actualMinutes: number): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      const safeMinutes = Math.max(0, Math.round(actualMinutes));
+
+      await commitSnapshot(
+        (prev) => {
+          const active = prev.activeFocusSession;
+          if (!active) {
+            return prev;
+          }
+          const completedSession: FocusSession = {
+            ...active,
+            ended_at: nowIso,
+            actual_minutes: safeMinutes,
+            outcome,
+            paused_at: null,
+          };
+
+          const updatedTasks = prev.tasks.map((task) => {
+            if (task.id !== active.task_id) {
+              return task;
+            }
+            return {
+              ...task,
+              actual_minutes: task.actual_minutes + safeMinutes,
+              status:
+                outcome === 'completed'
+                  ? ('done' as const)
+                  : task.sprint_id
+                    ? ('planned' as const)
+                    : ('backlog' as const),
+              updated_at: nowIso,
+            };
+          });
+
+          return {
+            ...prev,
+            tasks: updatedTasks,
+            focusSessions: [...prev.focusSessions, completedSession],
+            activeFocusSession: null,
+          };
+        },
+        'הסשן נשמר מקומית בזיכרון וניתן לנסות לשמור שוב.',
+      );
+    },
+    [commitSnapshot],
+  );
+
+  const exitFocusTemporarily = useCallback(async (): Promise<void> => {
+    const active = snapshotRef.current.activeFocusSession;
+    if (!active) {
+      return;
+    }
+    const nowMs = Date.now();
+    const startedMs = new Date(active.started_at).getTime();
+    const pausedMs = active.paused_at ? new Date(active.paused_at).getTime() : nowMs;
+    const referenceMs = Number.isNaN(pausedMs) ? nowMs : pausedMs;
+    const elapsedMs = Number.isNaN(startedMs)
+      ? 0
+      : Math.max(
+          0,
+          referenceMs - startedMs - (active.accumulated_paused_ms ?? 0),
+        );
+    const elapsedMinutes = Math.max(0, Math.round(elapsedMs / 60_000));
+    await finishFocusSession('paused', elapsedMinutes);
+  }, [finishFocusSession]);
+
+  const addParkingLotItem = useCallback(
+    async (
+      text: string,
+      capturedDuringTaskId: string | null = null,
+    ): Promise<void> => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        return;
+      }
+      const item: ParkingLotItem = {
+        id: createId(),
+        user_id: snapshotRef.current.settings.user_id,
+        text: trimmed,
+        captured_during_task_id: capturedDuringTaskId,
+        created_at: new Date().toISOString(),
+        processed: false,
+      };
+      await commitSnapshot((prev) => ({
+        ...prev,
+        parkingLot: [item, ...prev.parkingLot],
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const toggleParkingLotProcessed = useCallback(
+    async (id: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        parkingLot: prev.parkingLot.map((item) =>
+          item.id === id ? { ...item, processed: !item.processed } : item,
+        ),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const deleteParkingLotItem = useCallback(
+    async (id: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        parkingLot: prev.parkingLot.filter((item) => item.id !== id),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const grantObligationOverride = useCallback(() => {
+    setObligationOverrideActive(true);
+  }, []);
+
+  const revokeObligationOverride = useCallback(() => {
+    setObligationOverrideActive(false);
+  }, []);
+
+  const syncGoogleCalendar = useCallback(
+    async (rangeStartIso?: string, rangeEndIso?: string): Promise<void> => {
+      const baseSunday =
+        snapshotRef.current.activeSprint?.week_start_date ??
+        getUpcomingSundayIso();
+      const mondayIso = getSprintDayDateIso(baseSunday, 'monday');
+      const startIso =
+        rangeStartIso ?? combineDateAndTimeIso(baseSunday, '00:00');
+      const endIso =
+        rangeEndIso ?? addMinutesToIso(combineDateAndTimeIso(mondayIso, '23:59'), 1);
+
+      if (!googleCalendarService.isConnected()) {
+        setCalendarSync(googleCalendarService.getSyncState());
+        return;
+      }
+
+      setCalendarSync((prev) => ({
+        ...prev,
+        status: 'syncing',
+        error_message: null,
+      }));
+
+      try {
+        const fetched = await googleCalendarService.fetchEvents(
+          startIso,
+          endIso,
+          snapshotRef.current.settings.selected_calendar_ids,
+        );
+        setCalendarSync(googleCalendarService.getSyncState());
+
+        await commitSnapshot((prev) => {
+          const manualEvents = prev.externalEvents.filter(
+            (ev) => ev.calendar_id === 'manual',
+          );
+          return {
+            ...prev,
+            externalEvents: [...manualEvents, ...fetched],
+          };
+        });
+      } catch (error) {
+        setCalendarSync(googleCalendarService.getSyncState());
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : 'שגיאה בסנכרון מול Google Calendar.',
+        );
+      }
+    },
+    [commitSnapshot],
+  );
+
+  const connectGoogleCalendar = useCallback(async (): Promise<void> => {
+    setActionError(null);
+    try {
+      const nextState = await googleCalendarService.connect();
+      setCalendarSync(nextState);
+      const writeCalId = await googleCalendarService.ensureSprintCalendar(
+        snapshotRef.current.settings.write_calendar_id,
+      );
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          write_calendar_id: writeCalId,
+        },
+      }));
+      await syncGoogleCalendar();
+    } catch (error) {
+      setCalendarSync(googleCalendarService.getSyncState());
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'לא ניתן היה להתחבר ל-Google Calendar.';
+      setActionError(message);
+    }
+  }, [commitSnapshot, syncGoogleCalendar]);
+
+  const disconnectGoogleCalendar = useCallback((): void => {
+    googleCalendarService.disconnect();
+    setCalendarSync(googleCalendarService.getSyncState());
+    void commitSnapshot((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        write_calendar_id: null,
+      },
+      externalEvents: prev.externalEvents.filter(
+        (ev) => ev.calendar_id === 'manual',
+      ),
+    }));
+  }, [commitSnapshot]);
+
+  const addManualExternalEvent = useCallback(
+    async (input: {
+      title: string;
+      start: string;
+      end: string;
+    }): Promise<void> => {
+      const trimmed = input.title.trim();
+      if (!trimmed) {
+        setActionError('יש להזין כותרת לחסימת היומן.');
+        return;
+      }
+      const event: CalendarEvent = {
+        id: createId(),
+        source: 'google_external',
+        title: trimmed,
+        start: input.start,
+        end: input.end,
+        calendar_id: 'manual',
+        is_locked: true,
+      };
+      await commitSnapshot((prev) => ({
+        ...prev,
+        externalEvents: [...prev.externalEvents, event],
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const deleteManualExternalEvent = useCallback(
+    async (id: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        externalEvents: prev.externalEvents.filter((ev) => ev.id !== id),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const updateSettings = useCallback(
+    async (patch: Partial<UserSettings>): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          ...patch,
+        },
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const loadExampleSprint = useCallback(async (): Promise<void> => {
+    const example = createExampleSprintSnapshot();
+    setObligationOverrideActive(false);
+    await commitSnapshot(() => example);
+  }, [commitSnapshot]);
+
+  const resetAllData = useCallback(async (): Promise<void> => {
+    setActionError(null);
+    setObligationOverrideActive(false);
+    try {
+      await repoRef.current.resetAll();
+      const empty = createEmptySnapshot();
+      snapshotRef.current = empty;
+      setAsyncState({ status: 'success', data: empty, error: null });
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'שגיאה באיפוס הנתונים.',
+      );
+    }
+  }, []);
+
+  const data = asyncState.data;
+
+  const progress = useMemo(
+    () =>
+      calculateSprintProgress(
+        data.tasks,
+        data.activeSprint?.id ?? null,
+      ),
+    [data.tasks, data.activeSprint?.id],
+  );
+
+  const sprintCapacity = useMemo(
+    () =>
+      calculateSprintCapacity({
+        sprint: data.activeSprint,
+        tasks: data.tasks,
+        settings: data.settings,
+        externalEvents: data.externalEvents,
+      }),
+    [data.activeSprint, data.tasks, data.settings, data.externalEvents],
+  );
+
+  const activeTask = useMemo(
+    () => selectActiveTask(data.tasks, data.activeSprint),
+    [data.tasks, data.activeSprint],
+  );
+
+  const value = useMemo<SprintContextValue>(
+    () => ({
+      asyncState,
+      settings: data.settings,
+      activeSprint: data.activeSprint,
+      tasks: data.tasks,
+      templates: data.templates,
+      parkingLot: data.parkingLot,
+      focusSessions: data.focusSessions,
+      activeFocusSession: data.activeFocusSession,
+      externalEvents: data.externalEvents,
+      calendarSync,
+      storageMode,
+      progress,
+      sprintCapacity,
+      activeTask,
+      obligationOverrideActive,
+      actionError,
+      clearActionError,
+      reload,
+      createTask,
+      updateTask,
+      deleteTask,
+      toggleTaskInSprint,
+      toggleTaskDone,
+      setActiveAnchorTask,
+      scheduleTaskBlock,
+      unscheduleTaskBlock,
+      splitStuckTask,
+      createTemplate,
+      updateTemplate,
+      deleteTemplate,
+      applyRecurringTemplatesToSprint,
+      startOrUpdateMotzashSprint,
+      toggleStudioProjectMode,
+      completeMondayWrapUp,
+      startFocusSession,
+      pauseFocusSession,
+      resumeFocusSession,
+      extendFocusSession,
+      recordFocusBreak,
+      toggleFocusFirstStepDone,
+      finishFocusSession,
+      exitFocusTemporarily,
+      addParkingLotItem,
+      toggleParkingLotProcessed,
+      deleteParkingLotItem,
+      grantObligationOverride,
+      revokeObligationOverride,
+      syncGoogleCalendar,
+      connectGoogleCalendar,
+      disconnectGoogleCalendar,
+      addManualExternalEvent,
+      deleteManualExternalEvent,
+      updateSettings,
+      loadExampleSprint,
+      resetAllData,
+    }),
+    [
+      asyncState,
+      data,
+      calendarSync,
+      storageMode,
+      progress,
+      sprintCapacity,
+      activeTask,
+      obligationOverrideActive,
+      actionError,
+      clearActionError,
+      reload,
+      createTask,
+      updateTask,
+      deleteTask,
+      toggleTaskInSprint,
+      toggleTaskDone,
+      setActiveAnchorTask,
+      scheduleTaskBlock,
+      unscheduleTaskBlock,
+      splitStuckTask,
+      createTemplate,
+      updateTemplate,
+      deleteTemplate,
+      applyRecurringTemplatesToSprint,
+      startOrUpdateMotzashSprint,
+      toggleStudioProjectMode,
+      completeMondayWrapUp,
+      startFocusSession,
+      pauseFocusSession,
+      resumeFocusSession,
+      extendFocusSession,
+      recordFocusBreak,
+      toggleFocusFirstStepDone,
+      finishFocusSession,
+      exitFocusTemporarily,
+      addParkingLotItem,
+      toggleParkingLotProcessed,
+      deleteParkingLotItem,
+      grantObligationOverride,
+      revokeObligationOverride,
+      syncGoogleCalendar,
+      connectGoogleCalendar,
+      disconnectGoogleCalendar,
+      addManualExternalEvent,
+      deleteManualExternalEvent,
+      updateSettings,
+      loadExampleSprint,
+      resetAllData,
+    ],
+  );
+
+  return (
+    <SprintContext.Provider value={value}>{children}</SprintContext.Provider>
+  );
+}
+
+export function useSprint(): SprintContextValue {
+  const ctx = useContext(SprintContext);
+  if (!ctx) {
+    throw new Error('useSprint חייב להיקרא מתוך SprintProvider.');
+  }
+  return ctx;
+}

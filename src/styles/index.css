@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Heebo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-canvas: #FAF6F0;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F4EFE6;
+  --color-border-warm: #E2D6C5;
+
+  --color-brand-primary: #6B4423;
+  --color-brand-primary-hover: #523319;
+  --color-brand-caramel: #C49A6C;
+
+  --color-text-heading: #2E241C;
+  --color-text-body: #5E5045;
+  --color-text-muted: #8C7D70;
+
+  --color-hat-teaching-bg: #E6ECE1;
+  --color-hat-teaching-fg: #5A6E4D;
+  --color-hat-studio-bg: #F4E1D5;
+  --color-hat-studio-fg: #A65E3E;
+  --color-hat-errands-bg: #EFE6D5;
+  --color-hat-errands-fg: #7D6548;
+  --color-hat-projects-bg: #EAE6EE;
+  --color-hat-projects-fg: #5C5266;
+
+  --color-tier-buffer-bg: #F5E8C7;
+  --color-tier-buffer-fg: #9E7623;
+
+  --color-gcal-bg: #EAE7E1;
+  --color-gcal-fg: #6E6862;
+
+  --color-status-ok: #4A6B42;
+  --color-status-danger: #B44332;
+}
+
+:root {
+  --bg-canvas: #FAF6F0;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #F4EFE6;
+  --border-warm: #E2D6C5;
+  --brand-primary: #6B4423;
+  --brand-primary-hover: #523319;
+  --brand-caramel: #C49A6C;
+  --text-heading: #2E241C;
+  --text-body: #5E5045;
+  --text-muted: #8C7D70;
+  --hat-teaching-bg: #E6ECE1;
+  --hat-teaching-fg: #5A6E4D;
+  --hat-studio-bg: #F4E1D5;
+  --hat-studio-fg: #A65E3E;
+  --hat-errands-bg: #EFE6D5;
+  --hat-errands-fg: #7D6548;
+  --hat-projects-bg: #EAE6EE;
+  --hat-projects-fg: #5C5266;
+  --tier-buffer-bg: #F5E8C7;
+  --tier-buffer-fg: #9E7623;
+  --gcal-bg: #EAE7E1;
+  --gcal-fg: #6E6862;
+  --status-ok: #4A6B42;
+  --status-danger: #B44332;
+}
+
+@layer base {
+  html {
+    direction: rtl;
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-heading);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-heading);
+  }
+}
+
+/* טקסטורת עץ בהיר ייחודית אך ורק לכרטיס המשימה הפעילה */
+.bg-wood-card {
+  background-color: #E7D4BC;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120' viewBox='0 0 220 120'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018 0.16' numOctaves='3' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.55  0 0 0 0 0.37  0 0 0 0 0.21  0 0 0 0.11 0'/%3E%3C/filter%3E%3Crect width='220' height='120' filter='url(%23w)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      174deg,
+      rgba(164, 120, 76, 0.08) 0px,
+      rgba(164, 120, 76, 0.08) 2px,
+      transparent 2px,
+      transparent 9px,
+      rgba(255, 248, 238, 0.22) 9px,
+      rgba(255, 248, 238, 0.22) 12px
+    ),
+    linear-gradient(155deg, #EFE0CD 0%, #E5CEB2 52%, #DEC3A2 100%);
+  background-size: 220px 120px, 100% 100%, 100% 100%;
+}
+
+/* טקסטורת עץ חמה אך ורק לטבעת הטיימר במצב פוקוס נעול */
+.bg-wood-ring {
+  background-color: #CFA77A;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='wr'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.025 0.18' numOctaves='3' seed='12'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.38  0 0 0 0 0.23  0 0 0 0 0.10  0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23wr)'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 30% 25%, rgba(255, 244, 228, 0.38) 0%, transparent 55%),
+    linear-gradient(145deg, #DFBF98 0%, #C69868 48%, #B27F4D 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 248, 236, 0.45),
+    inset 0 -4px 10px rgba(82, 51, 25, 0.28),
+    0 10px 26px rgba(107, 68, 35, 0.18);
+}
+
+@keyframes check-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-check-pop {
+  animation: check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}

@@ -1,0 +1,39 @@
+# Project Rules & Coding Standards (Antigravity Workspace)
+
+## 1. Language, Localization & RTL (Strict)
+- **Primary UI Language:** Hebrew (`he`). All visible user-facing text, labels, buttons, placeholders, validation errors, and empty states MUST be written in natural, clean, grammatically correct Hebrew.
+- **No Slang or Emojis in UI:** Keep UI microcopy professional, clear, and direct unless explicitly instructed otherwise.
+- **Directionality:** Full Right-to-Left (`dir="rtl"` and `lang="he"`) must be enforced on the root `<html>` element.
+- **Logical CSS Properties:** Always use logical properties for spacing, alignment, and borders so RTL layouts never break:
+  - Use `ms-*` / `me-*` instead of `ml-*` / `mr-*` (in Tailwind CSS).
+  - Use `ps-*` / `pe-*` instead of `pl-*` / `pr-*`.
+  - Use `text-start` / `text-end` instead of `text-left` / `text-right`.
+  - Mirror directional icons (arrows, chevrons, back buttons) appropriately for RTL.
+- **Typography:** Load and configure a clean Hebrew-supporting Google Font (such as `Heebo`, `Assistant`, or `Rubik`) as the default sans-serif font.
+- **Mixed Content (BiDi):** Ensure numbers, phone numbers, email addresses, and code snippets render properly inside Hebrew text using `dir="ltr"` where needed.
+
+## 2. Default Tech Stack & Architecture
+*(Modify this section if a specific project requires a different stack)*
+- **Framework:** Next.js (App Router) with TypeScript (`strict: true`).
+- **Styling:** Tailwind CSS + Lucide React icons.
+- **Database / Storage:** Local SQLite (via Prisma/Drizzle) or Supabase for cloud persistence, unless local storage (`localStorage` / IndexedDB) is specified in `SPEC.md`.
+- **Component Structure:**
+  - Keep components small, modular, and single-responsibility (max ~150 lines per file).
+  - Separate UI components (`/components`), business logic/utilities (`/lib`), and data/API handlers (`/app/api` or `/actions`).
+
+## 3. Workflow & Execution Rules
+- **Plan Before Coding:** Always read `SPEC.md` and `PLAN.md` (if present) before making changes. If `PLAN.md` does not exist for a new project, generate it first and wait for user approval before writing application code.
+- **Minimal Diffs & Targeted Edits:** When fixing bugs or modifying existing features, touch only the relevant files. Do not rewrite unrelated code or refactor working modules without explicit permission.
+- **No Hallucinations or Placeholders:** Never leave `// TODO` stubs, mock data disguised as real logic, or broken links. If an API key or external configuration is missing, state it clearly and create a `.env.example` file.
+- **Error Handling:** Wrap all async operations, API calls, and database queries in proper `try/catch` blocks with clear Hebrew error messages for the user.
+
+## 4. Verification & Quality Assurance
+- **Build Check:** Ensure TypeScript compiles cleanly (`npm run build` or `tsc --noEmit`) with zero errors after implementing a feature.
+- **Browser & Console Verification:** When working on web UI, start the dev server, open the built-in browser to verify the RTL layout visually (desktop and mobile viewports), test interactive flows, and confirm there are zero runtime errors in the browser console.
+- **Retry Limit (Stop-Loop Guardrail):** If a build error, runtime bug, or test failure cannot be resolved after **3 consecutive attempts**, STOP immediately. Do not enter an infinite loop or rewrite unrelated files. Clearly explain the root cause and possible options in plain Hebrew, and wait for user approval before proceeding.
+- **Documentation:** Keep `README.md` updated with clear setup and run instructions.
+
+## 5. Parallel Work, Security & UX Guardrails
+- **Shared Types First (Crucial for Swarm):** Before implementing parallel frontend/backend modules, define shared data models and API contracts in `src/types/index.ts` so all sub-agents adhere to the exact same interfaces.
+- **Security & Secrets:** Never hardcode API keys, passwords, or tokens in source files. Always read secrets from environment variables (`process.env`) and never expose server-only keys to client components. Validate and sanitize all user inputs on the server side.
+- **Mobile-First & UI States:** Build all layouts mobile-first (`375px` width and up). Every async view must handle three explicit states in Hebrew: Loading (spinner/skeleton), Empty State (clear message when no data exists), and Error State.

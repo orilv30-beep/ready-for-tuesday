@@ -1,0 +1,151 @@
+import { useMemo, useState } from 'react';
+import { CalendarPlus } from 'lucide-react';
+import type { CalendarEvent, SprintDayKey } from '../../types';
+import { calculateSprintCapacity } from '../../lib/capacityEngine';
+import {
+  formatHebrewFullDate, formatRelativeSyncTimeHebrew, getSprintDayDateIso, getTodaySprintDayKey, getUpcomingSundayIso,
+} from '../../lib/dateUtils';
+import { useSprint } from '../../store/SprintContext';
+import { Button } from '../ui/Button';
+import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
+import { AddBlockModal } from './AddBlockModal';
+import { CalendarDateHeader } from './CalendarDateHeader';
+import { DayTimeline } from './DayTimeline';
+import { MorningCapacityStrip } from './MorningCapacityStrip';
+
+function getEventLocalDateIso(isoDateTime: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T/.test(isoDateTime) && !isoDateTime.endsWith('Z') && !/[+-]\d{2}:\d{2}$/.test(isoDateTime)) {
+    return isoDateTime.slice(0, 10);
+  }
+  const date = new Date(isoDateTime);
+  if (Number.isNaN(date.getTime())) return isoDateTime.slice(0, 10);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function CalendarView({ embedded = false, onStartFocus }: { embedded?: boolean; onStartFocus?: (taskId: string) => void }) {
+  const {
+    asyncState, settings, activeSprint, tasks, externalEvents, calendarSync,
+    actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
+    unscheduleTaskBlock, deleteManualExternalEvent,
+  } = useSprint();
+
+  const [selectedDay, setSelectedDay] = useState<SprintDayKey>(() => getTodaySprintDayKey());
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  const weekStartSundayIso = activeSprint?.week_start_date ?? getUpcomingSundayIso();
+
+  const dayEventsByDay = useMemo(() => {
+    const buildForDay = (dayKey: SprintDayKey): CalendarEvent[] => {
+      const targetDate = getSprintDayDateIso(weekStartSundayIso, dayKey);
+      const externals = externalEvents.filter((ev) => getEventLocalDateIso(ev.start) === targetDate);
+      const sprintBlocks: CalendarEvent[] = tasks
+        .filter((t) => t.scheduled_start && t.scheduled_end && getEventLocalDateIso(t.scheduled_start) === targetDate)
+        .map((t) => ({
+          id: `block-${t.id}`,
+          source: 'sprint_block',
+          title: t.title,
+          start: t.scheduled_start!,
+          end: t.scheduled_end!,
+          is_locked: false,
+          task_id: t.id,
+          hat: t.hat,
+          tier: t.tier,
+          is_anchor: activeSprint?.anchor_task_id === t.id,
+        }));
+      return [...externals, ...sprintBlocks];
+    };
+    return { sunday: buildForDay('sunday'), monday: buildForDay('monday') };
+  }, [weekStartSundayIso, externalEvents, tasks, activeSprint?.anchor_task_id]);
+
+  if (asyncState.status === 'loading') {
+    return <LoadingSkeleton variant="calendar" />;
+  }
+
+  if (asyncState.status === 'error') {
+    return (
+      <ErrorBanner
+        message={asyncState.error ?? 'לא הצלחנו לטעון את נתוני היומן'}
+        onRetry={() => void reload()}
+        secondaryAction={{
+          label: 'אפס נתונים',
+          onClick: () => void resetAllData(),
+        }}
+      />
+    );
+  }
+
+  const selectedDateIso = getSprintDayDateIso(weekStartSundayIso, selectedDay);
+  const dayCapacity = calculateSprintCapacity({
+    sprint: activeSprint, tasks, settings, externalEvents, days: [selectedDay], weekStartDate: weekStartSundayIso,
+  });
+
+  const handleSync = () => {
+    const sundayStart = `${weekStartSundayIso}T00:00:00`;
+    const mondayEnd = `${getSprintDayDateIso(weekStartSundayIso, 'monday')}T23:59:59`;
+    void syncGoogleCalendar(sundayStart, mondayEnd);
+  };
+
+  const showSyncErrorBanner =
+    calendarSync.status === 'error' &&
+    (!actionError || actionError !== calendarSync.error_message);
+
+  return (
+    <section aria-label="היומן שלי" className="space-y-3.5">
+      {!embedded && actionError && (
+        <ErrorBanner message={actionError} onDismiss={clearActionError} onRetry={() => void reload()} />
+      )}
+      {showSyncErrorBanner && (
+        <ErrorBanner message={calendarSync.error_message ?? 'הסנכרון עם Google Calendar מושהה'} onRetry={handleSync} />
+      )}
+
+      <CalendarDateHeader
+        selectedDay={selectedDay}
+        formattedDate={formatHebrewFullDate(selectedDateIso)}
+        calendarSync={calendarSync}
+        relativeSyncLabel={formatRelativeSyncTimeHebrew(calendarSync.last_synced_at)}
+        embedded={embedded}
+        onSelectDay={setSelectedDay}
+        onJumpToday={() => setSelectedDay(getTodaySprintDayKey())}
+        onSync={handleSync}
+        onConnect={() => void connectGoogleCalendar()}
+      />
+
+      <MorningCapacityStrip
+        availableMinutes={dayCapacity.morning_peak_available_minutes}
+        plannedMinutes={dayCapacity.planned_morning_minutes}
+        remainingMinutes={dayCapacity.remaining_morning_minutes}
+      />
+
+      <DayTimeline
+        events={dayEventsByDay[selectedDay]}
+        morningPeakStart={settings.morning_peak_start}
+        morningPeakEnd={settings.morning_peak_end}
+        afternoonEnd={settings.afternoon_end}
+        onAddBlock={() => setIsAddModalOpen(true)}
+        onStartFocus={onStartFocus}
+        onUnscheduleTask={(taskId) => void unscheduleTaskBlock(taskId)}
+        onDeleteManualEvent={(eventId) => void deleteManualExternalEvent(eventId)}
+      />
+
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-1">
+        <Button variant="caramel" size="md" fullWidth={embedded} onClick={() => setIsAddModalOpen(true)}>
+          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+          <span>הוסף בלוק ליומן</span>
+        </Button>
+        <p className="text-[11px] text-[#8C7D70] text-center sm:text-end">
+          {calendarSync.status === 'synced'
+            ? 'שינויים ב-Google Calendar מסתנכרנים אוטומטית לכאן.'
+            : 'מצב מקומי — ניתן לשבץ בלוקים ידנית ולחבר יומן מההגדרות.'}
+        </p>
+      </div>
+
+      <AddBlockModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        initialDay={selectedDay}
+        weekStartSundayIso={weekStartSundayIso}
+        dayEventsByDay={dayEventsByDay}
+      />
+    </section>
+  );
+}

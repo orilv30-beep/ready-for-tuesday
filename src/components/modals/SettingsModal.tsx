@@ -53,6 +53,7 @@ export function SettingsModal({
   } = useSprint();
 
   const calendarSectionRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const [morningStart, setMorningStart] = useState(settings.morning_peak_start);
   const [morningEnd, setMorningEnd] = useState(settings.morning_peak_end);
@@ -79,7 +80,12 @@ export function SettingsModal({
       : 'https://orilv30-beep.github.io';
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
     setMorningStart(settings.morning_peak_start);
     setMorningEnd(settings.morning_peak_end);
     setAfternoonEnd(settings.afternoon_end);
@@ -621,23 +627,58 @@ export function SettingsModal({
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
                         </a>
                         , צור פרויקט והפעל את <strong>Google Calendar API</strong> תחת{' '}
-                        <code dir="ltr">APIs &amp; Services → Library</code>.
+                        <code
+                          dir="ltr"
+                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                        >
+                          APIs &amp; Services → Library
+                        </code>
+                        .
                       </li>
                       <li>
-                        תחת <code dir="ltr">Google Auth platform → Audience</code> (או{' '}
-                        <code dir="ltr">OAuth consent screen</code>), בחר{' '}
-                        <code dir="ltr">External</code> והוסף את כתובת ה-Gmail שלך תחת{' '}
-                        <strong>Test users</strong>.
+                        תחת{' '}
+                        <code
+                          dir="ltr"
+                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                        >
+                          Google Auth platform → Audience
+                        </code>{' '}
+                        (או{' '}
+                        <code
+                          dir="ltr"
+                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                        >
+                          OAuth consent screen
+                        </code>
+                        ), בחר{' '}
+                        <code
+                          dir="ltr"
+                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                        >
+                          External
+                        </code>{' '}
+                        והוסף את כתובת ה-Gmail שלך תחת <strong>Test users</strong>.
                       </li>
                       <li>
-                        תחת <code dir="ltr">Credentials → Create Credentials → OAuth client ID</code>
+                        תחת{' '}
+                        <code
+                          dir="ltr"
+                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                        >
+                          Credentials → Create Credentials → OAuth client ID
+                        </code>
                         , בחר <strong>Web application</strong>, והוסף את כתובת המקור שהעתקת תחת{' '}
                         <strong>Authorized JavaScript origins</strong>.
                       </li>
                       <li>
                         העתק את ה-<strong>Client ID</strong> (מסתיים ב-
-                        <code dir="ltr">.apps.googleusercontent.com</code>), הדבק בשדה למעלה
-                        ולחץ <strong>&quot;שמור וחבר יומן&quot;</strong>.
+                        <code
+                          dir="ltr"
+                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                        >
+                          .apps.googleusercontent.com
+                        </code>
+                        ), הדבק בשדה למעלה ולחץ <strong>&quot;שמור וחבר יומן&quot;</strong>.
                       </li>
                     </ol>
                   </div>

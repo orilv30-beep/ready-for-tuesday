@@ -1,5 +1,7 @@
-import { Calendar, ClipboardList, FolderKanban, Sprout } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { Calendar, ClipboardList, FolderKanban } from 'lucide-react';
 import type { AppTab } from '../../types';
+import { SprintShoeIcon } from '../ui/SprintShoeIcon';
 
 export interface BottomNavProps {
   activeTab: AppTab;
@@ -9,9 +11,9 @@ export interface BottomNavProps {
 export const NAV_ITEMS: Array<{
   id: AppTab;
   label: string;
-  icon: typeof Sprout;
+  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 }> = [
-  { id: 'today', label: 'היום', icon: Sprout },
+  { id: 'today', label: 'היום', icon: SprintShoeIcon },
   { id: 'calendar', label: 'היומן שלי', icon: Calendar },
   { id: 'motzash', label: 'תכנון מוצ"ש', icon: ClipboardList },
   { id: 'backlog', label: 'מחסן משימות', icon: FolderKanban },
@@ -21,7 +23,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
   return (
     <nav
       aria-label="ניווט ראשי"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#E2D6C5] bg-[#FAF6F0]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-[#C49A6C]/50 bg-[#FAF4E9]/95 backdrop-blur-md shadow-[0_-4px_16px_rgba(74,45,20,0.08)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-1">
         {NAV_ITEMS.map((item) => {
@@ -34,9 +36,9 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={[
-                'flex flex-col items-center justify-center gap-1 rounded-xl mx-1 my-1.5 transition-colors cursor-pointer',
+                'flex flex-col items-center justify-center gap-1 rounded-xl mx-1 my-1.5 transition-all duration-150 active:scale-95 cursor-pointer',
                 isActive
-                  ? 'bg-[#EFE6D5] text-[#6B4423] font-bold'
+                  ? 'bg-gradient-to-b from-[#EFE3CF] to-[#E5D3B8] text-[#4E2E14] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_1px_3px_rgba(74,45,20,0.12)]'
                   : 'text-[#8C7D70] hover:text-[#5E5045] font-medium',
               ].join(' ')}
             >

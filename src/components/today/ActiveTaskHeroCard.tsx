@@ -37,7 +37,7 @@ export function ActiveTaskHeroCard({
             onClick={() => onToggleDone(task.id)}
             title="סמן משימה כהושלמה"
             aria-label="סמן משימה כהושלמה"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#C4A886] bg-white/75 px-2.5 py-1 text-[11px] font-medium text-[#523319] hover:bg-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#C4A886] bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-medium text-[#523319] shadow-2xs hover:bg-white transition-colors cursor-pointer"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
             <span>סמן כהושלם</span>
@@ -48,7 +48,7 @@ export function ActiveTaskHeroCard({
           {task.title}
         </h3>
 
-        <div className="space-y-1.5 rounded-xl bg-white/60 border border-[#D7BE9E]/80 px-3 py-2.5 text-xs sm:text-sm text-[#2E241C]">
+        <div className="space-y-1.5 rounded-xl bg-[#FFFDF9]/85 backdrop-blur-[2px] border border-[#CEB08A] px-3 py-2.5 text-xs sm:text-sm text-[#2E241C] shadow-2xs">
           <p className="leading-relaxed">
             <span className="font-bold text-[#523319]">צעד ראשון | 2 דק&apos;: </span>
             <span className="text-[#5E5045]">

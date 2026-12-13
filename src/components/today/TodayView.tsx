@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarCheck2, CheckCircle2, ClipboardList, Sparkles, Sprout } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, ClipboardList, Sparkles } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
 import { useSprint } from '../../store/SprintContext';
@@ -9,6 +9,7 @@ import { ObligationOverrideModal } from '../modals/ObligationOverrideModal';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { SprintShoeIcon } from '../ui/SprintShoeIcon';
 import { ActiveTaskHeroCard } from './ActiveTaskHeroCard';
 import { BufferSection } from './BufferSection';
 import { ErrandsChecklist } from './ErrandsChecklist';
@@ -89,7 +90,7 @@ export function TodayView({
           <ErrorBanner message={actionError} onDismiss={clearActionError} />
         )}
         <EmptyState
-          icon={<Sprout className="h-6 w-6" aria-hidden="true" />}
+          icon={<SprintShoeIcon className="h-6 w-6" />}
           title="עדיין לא נבנה ספרינט לשבוע הזה"
           description="התחל את אשף תכנון מוצ״ש כדי לבדוק זמינות ביומן, לבחור את סל המשימות ולנעול את משימת ההזנקה — או טען ספרינט לדוגמה להתנסות מיידית."
           primaryAction={{
@@ -162,7 +163,7 @@ export function TodayView({
         </Card>
       ) : (
         <EmptyState
-          icon={<Sprout className="h-6 w-6" aria-hidden="true" />}
+          icon={<SprintShoeIcon className="h-6 w-6" />}
           title="אין משימה פעילה בספרינט"
           description="בחר משימות מהמחסן או מאשף מוצ״ש כדי לקבוע משימת עוגן לשיא הריכוז."
           primaryAction={{

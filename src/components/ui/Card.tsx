@@ -6,10 +6,10 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const VARIANT_CLASSES: Record<NonNullable<CardProps['variant']>, string> = {
-  default: 'bg-white border border-[#E2D6C5] shadow-[0_1px_3px_rgba(46,36,28,0.04)]',
-  muted: 'bg-[#F4EFE6] border border-[#E2D6C5]',
-  wood: 'bg-wood-card border border-[#D4BC9E] shadow-[0_2px_10px_rgba(107,68,35,0.10)]',
-  accent: 'bg-[#FAF6F0] border border-[#C49A6C]/55',
+  default: 'card-paper border border-[#DFCDBA]',
+  muted: 'bg-[#F3EBDC]/90 border border-[#DFCDBA]',
+  wood: 'bg-wood-card border border-[#C7A67D]',
+  accent: 'bg-gradient-to-br from-[#FAF5EB] to-[#F3E7D4] border border-[#CCA87B]/70',
 };
 
 const PADDING_CLASSES: Record<NonNullable<CardProps['padding']>, string> = {

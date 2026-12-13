@@ -45,8 +45,15 @@ export function WoodTimerRing({
 
   return (
     <div className="flex flex-col items-center gap-4">
-      <div className="relative flex h-56 w-56 sm:h-68 sm:w-68 items-center justify-center rounded-full p-3.5 sm:p-4 bg-wood-ring">
-        <div className="relative flex h-full w-full flex-col items-center justify-center rounded-full bg-[#FAF6F0] shadow-[inset_0_2px_10px_rgba(46,36,28,0.12)]">
+      <div
+        className={[
+          'relative flex h-56 w-56 sm:h-68 sm:w-68 items-center justify-center rounded-full p-3.5 sm:p-4 bg-wood-ring border border-[#A77746]/55',
+          !isPaused ? 'animate-focus-breathe' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <div className="relative flex h-full w-full flex-col items-center justify-center rounded-full bg-gradient-to-b from-[#FFFDF9] to-[#F5ECDE] border border-[#D4B68F]/70 shadow-[inset_0_3px_12px_rgba(58,34,14,0.14)]">
           <svg
             viewBox={`0 0 ${size} ${size}`}
             className="absolute inset-1.5 h-[calc(100%-12px)] w-[calc(100%-12px)] pointer-events-none"

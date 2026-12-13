@@ -10,13 +10,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
   primary:
-    'bg-[#6B4423] text-white hover:bg-[#523319] active:bg-[#422813] border border-transparent shadow-xs',
+    'bg-gradient-to-b from-[#7C502B] to-[#5D381B] hover:from-[#6D4423] hover:to-[#4D2D14] active:from-[#523319] active:to-[#422813] text-[#FFFDF9] border border-[#4D2D14]/20 shadow-[inset_0_1px_0_rgba(255,236,210,0.24),0_3px_10px_rgba(93,56,27,0.24)] hover:-translate-y-[1px] active:translate-y-0',
   caramel:
-    'bg-[#C49A6C] text-white hover:bg-[#B28758] active:bg-[#9E7548] border border-transparent shadow-xs',
+    'bg-gradient-to-b from-[#CFA472] to-[#B68550] hover:from-[#C29460] hover:to-[#A67643] active:from-[#9E7548] active:to-[#8B6439] text-white border border-[#9E7548]/30 shadow-[inset_0_1px_0_rgba(255,248,236,0.3),0_2px_8px_rgba(162,114,62,0.25)] hover:-translate-y-[1px] active:translate-y-0',
   outline:
-    'bg-white text-[#2E241C] border border-[#E2D6C5] hover:bg-[#F4EFE6] active:bg-[#EBE2D3]',
+    'card-paper text-[#2E241C] border border-[#DECBB4] hover:border-[#C49A6C]/70 hover:bg-[#F4EFE6] active:bg-[#EBE2D3]',
   ghost:
-    'bg-transparent text-[#5E5045] border border-transparent hover:bg-[#F4EFE6] hover:text-[#2E241C]',
+    'bg-transparent text-[#5E5045] border border-transparent hover:bg-[#F3EBDC]/80 hover:text-[#2E241C]',
   danger:
     'bg-[#B44332] text-white hover:bg-[#993627] active:bg-[#822B1E] border border-transparent shadow-xs',
 };
@@ -45,9 +45,9 @@ export function Button({
       type={type}
       disabled={isDisabled}
       className={[
-        'inline-flex items-center justify-center font-medium transition-colors duration-150',
+        'inline-flex items-center justify-center font-medium transition-all duration-150',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B4423]',
-        'disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer select-none',
+        'disabled:opacity-55 disabled:cursor-not-allowed disabled:transform-none cursor-pointer select-none',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         fullWidth ? 'w-full' : '',

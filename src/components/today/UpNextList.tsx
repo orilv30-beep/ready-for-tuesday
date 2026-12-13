@@ -34,7 +34,12 @@ export function UpNextList({
               : undefined;
 
           return (
-            <Card key={task.id} variant="default" padding="sm">
+            <Card
+              key={task.id}
+              variant="default"
+              padding="sm"
+              className="transition-all duration-150 hover:border-[#CCA97E] hover:shadow-[0_4px_14px_rgba(74,45,20,0.08)]"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                   <button

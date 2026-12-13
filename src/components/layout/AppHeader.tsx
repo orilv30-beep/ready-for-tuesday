@@ -1,5 +1,6 @@
-import { CalendarCheck2, Headphones, Settings, Sprout } from 'lucide-react';
+import { CalendarCheck2, Headphones, Settings } from 'lucide-react';
 import type { AppTab } from '../../types';
+import { SprintBrandMedallion } from '../ui/SprintShoeIcon';
 
 export interface AppHeaderProps {
   activeTab: AppTab;
@@ -26,12 +27,12 @@ export function AppHeader({
   onOpenWrapUp,
 }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E2D6C5] bg-[#FAF6F0]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[#DCCBB4] bg-[#FAF4E9]/92 backdrop-blur-md shadow-[0_2px_10px_rgba(74,45,20,0.05)]">
+      <div className="h-1.5 w-full bg-wood-rail" aria-hidden="true" />
+
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6ECE1] text-[#5A6E4D] border border-[#C5D4BC]">
-            <Sprout className="h-5 w-5" aria-hidden="true" />
-          </div>
+          <SprintBrandMedallion size="sm" variant="warm" />
           <div className="min-w-0 text-start">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-sm sm:text-base font-bold text-[#2E241C] truncate">
@@ -50,7 +51,7 @@ export function AppHeader({
 
         <div className="flex items-center gap-2 shrink-0">
           {hasActiveStudioProject && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E7C6B3] bg-[#F4E1D5] px-3 py-1 text-xs font-medium text-[#A65E3E]">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E7C6B3] bg-[#F4E1D5] px-3 py-1 text-xs font-medium text-[#A65E3E] shadow-2xs">
               <Headphones className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>אולפן: פרויקט פתוח פעיל</span>
             </span>
@@ -62,7 +63,7 @@ export function AppHeader({
               onClick={onOpenWrapUp}
               aria-label="סיכום ספרינט – שני בערב"
               title="סיכום ספרינט – שני בערב"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2D6C5] bg-white px-3 py-1.5 text-xs font-medium text-[#6B4423] hover:bg-[#F4EFE6] transition-colors cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DECBB4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-medium text-[#6B4423] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] transition-colors cursor-pointer"
             >
               <CalendarCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="sm:hidden">סיכום</span>
@@ -74,7 +75,7 @@ export function AppHeader({
             type="button"
             onClick={onOpenSettings}
             aria-label="הגדרות מערכת"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#DECBB4] bg-[#FFFDF9] text-[#5E5045] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
           </button>

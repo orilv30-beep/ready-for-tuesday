@@ -3,10 +3,10 @@
 @theme {
   --font-sans: "Heebo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --color-canvas: #FAF6F0;
-  --color-surface: #FFFFFF;
-  --color-surface-muted: #F4EFE6;
-  --color-border-warm: #E2D6C5;
+  --color-canvas: #F8F2E8;
+  --color-surface: #FFFDF9;
+  --color-surface-muted: #F3EBDC;
+  --color-border-warm: #DFCDBA;
 
   --color-brand-primary: #6B4423;
   --color-brand-primary-hover: #523319;
@@ -36,10 +36,10 @@
 }
 
 :root {
-  --bg-canvas: #FAF6F0;
-  --bg-surface: #FFFFFF;
-  --bg-surface-muted: #F4EFE6;
-  --border-warm: #E2D6C5;
+  --bg-canvas: #F8F2E8;
+  --bg-surface: #FFFDF9;
+  --bg-surface-muted: #F3EBDC;
+  --border-warm: #DFCDBA;
   --brand-primary: #6B4423;
   --brand-primary-hover: #523319;
   --brand-caramel: #C49A6C;
@@ -80,35 +80,115 @@
   }
 }
 
-/* טקסטורת עץ בהיר ייחודית אך ורק לכרטיס המשימה הפעילה */
-.bg-wood-card {
-  background-color: #E7D4BC;
+/* רקע סטודיו חם וחי בטקסטורת פשתן-נייר עדינה */
+.bg-studio-canvas {
+  background-color: #F8F2E8;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120' viewBox='0 0 220 120'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018 0.16' numOctaves='3' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.55  0 0 0 0 0.37  0 0 0 0 0.21  0 0 0 0.11 0'/%3E%3C/filter%3E%3Crect width='220' height='120' filter='url(%23w)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      174deg,
-      rgba(164, 120, 76, 0.08) 0px,
-      rgba(164, 120, 76, 0.08) 2px,
-      transparent 2px,
-      transparent 9px,
-      rgba(255, 248, 238, 0.22) 9px,
-      rgba(255, 248, 238, 0.22) 12px
-    ),
-    linear-gradient(155deg, #EFE0CD 0%, #E5CEB2 52%, #DEC3A2 100%);
-  background-size: 220px 120px, 100% 100%, 100% 100%;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.31 0 0 0 0 0.18 0 0 0 0.032 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23p)'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 82% 8%, rgba(226, 184, 132, 0.24) 0%, transparent 45%),
+    radial-gradient(circle at 12% 88%, rgba(196, 154, 108, 0.14) 0%, transparent 50%),
+    linear-gradient(180deg, #FAF5EC 0%, #F5ECDF 100%);
+  background-size: 180px 180px, 100% 100%, 100% 100%, 100% 100%;
 }
 
-/* טקסטורת עץ חמה אך ורק לטבעת הטיימר במצב פוקוס נעול */
-.bg-wood-ring {
-  background-color: #CFA77A;
+/* רקע פוקוס רגוע וחם עם הילה ממורכזת סביב שעון העץ */
+.bg-focus-studio {
+  background-color: #F6EFE3;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='wr'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.025 0.18' numOctaves='3' seed='12'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.38  0 0 0 0 0.23  0 0 0 0 0.10  0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23wr)'/%3E%3C/svg%3E"),
-    radial-gradient(circle at 30% 25%, rgba(255, 244, 228, 0.38) 0%, transparent 55%),
-    linear-gradient(145deg, #DFBF98 0%, #C69868 48%, #B27F4D 100%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='fp'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='9'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.31 0 0 0 0 0.18 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23fp)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 28%, rgba(224, 182, 132, 0.28) 0%, rgba(248, 242, 232, 0.72) 52%, #EFE4D2 100%);
+  background-size: 180px 180px, 100% 100%;
+}
+
+/* פאנל עץ אגוז אמיתי לסרגל הצד בדסקטופ */
+.bg-wood-sidebar {
+  background-color: #422510;
+  background-image:
+    linear-gradient(170deg, rgba(52, 30, 14, 0.74) 0%, rgba(42, 23, 10, 0.84) 58%, rgba(30, 16, 6, 0.90) 100%),
+    url('../assets/textures/wood-walnut-desk.webp');
+  background-size: 100% 100%, cover;
+  background-position: center, center;
   box-shadow:
-    inset 0 2px 6px rgba(255, 248, 236, 0.45),
-    inset 0 -4px 10px rgba(82, 51, 25, 0.28),
-    0 10px 26px rgba(107, 68, 35, 0.18);
+    inset 1px 0 0 rgba(255, 224, 184, 0.16),
+    0 8px 28px rgba(42, 24, 10, 0.22);
+}
+
+/* פס כתר מעץ אגוז לראשי המסכים */
+.bg-wood-rail {
+  background-color: #5D391C;
+  background-image:
+    linear-gradient(90deg, rgba(64, 37, 16, 0.55) 0%, rgba(107, 68, 35, 0.32) 50%, rgba(64, 37, 16, 0.55) 100%),
+    url('../assets/textures/wood-walnut-desk.webp');
+  background-size: 100% 100%, 460px auto;
+  background-position: center, center;
+  box-shadow: inset 0 -1px 0 rgba(255, 228, 194, 0.24);
+}
+
+/* מדליוני מותג בעץ אגוז כהה ובעץ אלון בהיר */
+.bg-wood-medallion {
+  background-color: #6B4423;
+  background-image:
+    radial-gradient(circle at 30% 25%, rgba(255, 234, 204, 0.26) 0%, transparent 58%),
+    linear-gradient(155deg, rgba(107, 68, 35, 0.62) 0%, rgba(64, 36, 15, 0.76) 100%),
+    url('../assets/textures/wood-walnut-desk.webp');
+  background-size: 100% 100%, 100% 100%, cover;
+  background-position: center, center, center;
+}
+
+.bg-wood-medallion-light {
+  background-color: #E5CAA7;
+  background-image:
+    radial-gradient(circle at 28% 24%, rgba(255, 250, 240, 0.48) 0%, transparent 55%),
+    linear-gradient(155deg, rgba(246, 226, 198, 0.62) 0%, rgba(214, 174, 126, 0.68) 100%),
+    url('../assets/textures/wood-oak-light.webp');
+  background-size: 100% 100%, 100% 100%, cover;
+  background-position: center, center, center;
+}
+
+/* משטח עץ אלון דבש אותנטי לכרטיס המשימה הפעילה */
+.bg-wood-card {
+  background-color: #E5CCB0;
+  background-image:
+    linear-gradient(148deg, rgba(250, 238, 220, 0.62) 0%, rgba(235, 208, 174, 0.50) 55%, rgba(218, 182, 140, 0.60) 100%),
+    url('../assets/textures/wood-oak-light.webp');
+  background-size: 100% 100%, cover;
+  background-position: center, center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 242, 0.75),
+    inset 0 -1px 0 rgba(142, 98, 52, 0.22),
+    0 10px 26px rgba(82, 51, 25, 0.14);
+}
+
+/* טבעת עץ מגולפת לטיימר במצב פוקוס נעול */
+.bg-wood-ring {
+  background-color: #C79968;
+  background-image:
+    radial-gradient(circle at 30% 25%, rgba(255, 246, 232, 0.44) 0%, transparent 56%),
+    linear-gradient(145deg, rgba(226, 194, 152, 0.45) 0%, rgba(186, 134, 82, 0.52) 100%),
+    url('../assets/textures/wood-oak-light.webp');
+  background-size: 100% 100%, 100% 100%, cover;
+  background-position: center, center, center;
+  box-shadow:
+    inset 0 2px 6px rgba(255, 248, 236, 0.55),
+    inset 0 -5px 12px rgba(74, 42, 16, 0.32),
+    0 16px 38px rgba(74, 43, 18, 0.26);
+}
+
+/* כרטיס נייר חם ומגע מוחשי */
+.card-paper {
+  background: linear-gradient(180deg, #FFFDF9 0%, #FCF8F0 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 8px rgba(68, 42, 20, 0.06),
+    0 1px 2px rgba(68, 42, 20, 0.04);
+}
+
+.sprint-shoe-glide {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .sprint-shoe-glide {
+  transform: translateX(-2px) rotate(-3deg);
 }
 
 @keyframes check-pop {
@@ -125,4 +205,55 @@
 
 .animate-check-pop {
   animation: check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes focus-breathe {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 2px 6px rgba(255, 248, 236, 0.55),
+      inset 0 -5px 12px rgba(74, 42, 16, 0.32),
+      0 14px 36px rgba(107, 68, 35, 0.24),
+      0 0 0 0 rgba(196, 154, 108, 0.24);
+  }
+  50% {
+    box-shadow:
+      inset 0 2px 6px rgba(255, 248, 236, 0.58),
+      inset 0 -5px 12px rgba(74, 42, 16, 0.30),
+      0 18px 44px rgba(107, 68, 35, 0.30),
+      0 0 0 10px rgba(196, 154, 108, 0);
+  }
+}
+
+.animate-focus-breathe {
+  animation: focus-breathe 3.8s ease-in-out infinite;
+}
+
+@keyframes surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-surface-in {
+  animation: surface-in 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-check-pop,
+  .animate-focus-breathe,
+  .animate-surface-in {
+    animation: none;
+  }
+  .sprint-shoe-glide {
+    transition: none;
+  }
+  .group:hover .sprint-shoe-glide {
+    transform: none;
+  }
 }

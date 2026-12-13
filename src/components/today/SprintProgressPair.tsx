@@ -9,7 +9,11 @@ export interface SprintProgressPairProps {
 export function SprintProgressPair({ progress }: SprintProgressPairProps) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Card variant="default" padding="sm" className="text-start">
+      <Card
+        variant="default"
+        padding="sm"
+        className="text-start border-t-2 border-t-[#7C502B]/70 transition-shadow hover:shadow-[0_6px_16px_rgba(74,45,20,0.09)]"
+      >
         <p className="text-xs sm:text-sm font-bold text-[#2E241C] leading-snug">
           חובות השבוע (שלישי–שישי)
         </p>
@@ -34,7 +38,11 @@ export function SprintProgressPair({ progress }: SprintProgressPairProps) {
         </div>
       </Card>
 
-      <Card variant="default" padding="sm" className="text-start">
+      <Card
+        variant="default"
+        padding="sm"
+        className="text-start border-t-2 border-t-[#C49A6C]/80 transition-shadow hover:shadow-[0_6px_16px_rgba(74,45,20,0.09)]"
+      >
         <p className="text-xs sm:text-sm font-bold text-[#2E241C] leading-snug">
           מקדמה לשבוע הבא (בופר)
         </p>

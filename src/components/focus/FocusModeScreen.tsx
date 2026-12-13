@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Lock, Sprout } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useFocusTimer } from '../../hooks/useFocusTimer';
 import { useVisibilityGuard } from '../../hooks/useVisibilityGuard';
 import { useSprint } from '../../store/SprintContext';
 import { EmptyState, ErrorBanner } from '../ui/AsyncStateView';
+import { SprintShoeIcon } from '../ui/SprintShoeIcon';
 import { DistractionReturnBanner } from './DistractionReturnBanner';
 import { FocusParkingLot } from './FocusParkingLot';
 import { FocusTaskCard } from './FocusTaskCard';
@@ -68,7 +69,7 @@ export function FocusModeScreen() {
 
   if (!activeFocusSession || !focusTask) {
     return (
-      <div className="min-h-dvh bg-[#FAF6F0] flex items-center justify-center p-4">
+      <div className="min-h-dvh bg-focus-studio flex items-center justify-center p-4">
         <div className="w-full max-w-md">
           <EmptyState
             icon={<Lock className="h-6 w-6" aria-hidden="true" />}
@@ -95,7 +96,7 @@ export function FocusModeScreen() {
   ).length;
 
   return (
-    <div className="min-h-dvh bg-[#FAF6F0] text-[#2E241C] flex flex-col">
+    <div className="min-h-dvh bg-focus-studio text-[#2E241C] flex flex-col">
       <FocusTopBar
         hat={focusTask.hat}
         currentIndex={currentIndex}
@@ -103,7 +104,7 @@ export function FocusModeScreen() {
         onExitTemporarily={() => void exitFocusTemporarily()}
       />
 
-      <main className="flex-1 mx-auto w-full max-w-xl px-4 py-3 sm:py-5 space-y-4 sm:space-y-5 flex flex-col justify-between">
+      <main className="flex-1 mx-auto w-full max-w-xl px-4 py-3 sm:py-5 space-y-4 sm:space-y-5 flex flex-col justify-between animate-surface-in">
         <div className="space-y-4 sm:space-y-5">
           {actionError && (
             <ErrorBanner message={actionError} onDismiss={clearActionError} />
@@ -146,9 +147,9 @@ export function FocusModeScreen() {
         </div>
 
         <footer className="pt-2 pb-4 text-center space-y-2.5">
-          <div className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E2D6C5] bg-white/80 px-4 py-2 text-xs text-[#5E5045]">
+          <div className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DECBB4] bg-[#FFFDF9]/90 px-4 py-2 text-xs text-[#5E5045] shadow-2xs">
             <span>אתה בשיא הריכוז. רק המשימה הזו קיימת עכשיו.</span>
-            <Sprout className="h-3.5 w-3.5 text-[#5A6E4D] shrink-0" aria-hidden="true" />
+            <SprintShoeIcon className="h-4 w-4 text-[#6B4423] shrink-0" />
           </div>
 
           <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-[#8C7D70]">

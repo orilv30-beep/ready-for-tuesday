@@ -8,16 +8,36 @@ import { HAT_META, SPRINT_CALENDAR_NAME } from '../lib/constants';
 
 const GCAL_API_BASE = 'https://www.googleapis.com/calendar/v3';
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
-const GCAL_SCOPES =
-  'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+export const GCAL_SCOPES =
+  'https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 const SYNC_META_STORAGE_KEY = 'ready_for_tuesday_gcal_meta_v1';
 const TOKEN_SESSION_KEY = 'ready_for_tuesday_gcal_token_v1';
+const CLIENT_ID_STORAGE_KEY = 'ready_for_tuesday_gcal_client_id_v1';
+
+const GOOGLE_CLIENT_ID_REGEX = /^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/;
+
+export function isValidGoogleClientId(value: string): boolean {
+  return GOOGLE_CLIENT_ID_REGEX.test(value.trim());
+}
+
+export interface GoogleCalendarSummary {
+  id: string;
+  summary: string;
+  primary: boolean;
+  backgroundColor?: string;
+  accessRole?: string;
+}
 
 interface GisTokenResponse {
   access_token?: string;
   expires_in?: number;
   error?: string;
   error_description?: string;
+}
+
+interface GisErrorResponse {
+  type?: string;
+  message?: string;
 }
 
 interface GisTokenClient {
@@ -29,6 +49,7 @@ interface GoogleAccountsOAuth2 {
     client_id: string;
     scope: string;
     callback: (response: GisTokenResponse) => void;
+    error_callback?: (error: GisErrorResponse) => void;
   }) => GisTokenClient;
   revoke: (token: string, done?: () => void) => void;
 }
@@ -55,6 +76,8 @@ interface GoogleCalendarListItem {
   id: string;
   summary?: string;
   primary?: boolean;
+  backgroundColor?: string;
+  accessRole?: string;
 }
 
 interface GoogleCalendarListResponse {
@@ -71,6 +94,11 @@ interface GoogleEventItem {
   id: string;
   status?: string;
   summary?: string;
+  transparency?: 'opaque' | 'transparent';
+  attendees?: Array<{ self?: boolean; responseStatus?: string }>;
+  extendedProperties?: {
+    private?: Record<string, string>;
+  };
   start?: GoogleEventDateTime;
   end?: GoogleEventDateTime;
 }
@@ -79,6 +107,13 @@ interface GoogleEventsListResponse {
   items?: GoogleEventItem[];
   nextPageToken?: string;
   nextSyncToken?: string;
+}
+
+interface GoogleApiErrorResponse {
+  error?: {
+    message?: string;
+    errors?: Array<{ reason?: string; message?: string }>;
+  };
 }
 
 declare global {
@@ -96,8 +131,19 @@ class GoogleApiError extends Error {
   }
 }
 
-function getGoogleClientId(): string {
+function getEnvGoogleClientId(): string {
   return (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
+}
+
+function loadCustomClientId(): string {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return '';
+  }
+  try {
+    return (window.localStorage.getItem(CLIENT_ID_STORAGE_KEY) ?? '').trim();
+  } catch {
+    return '';
+  }
 }
 
 function getBrowserTimeZone(): string {
@@ -220,8 +266,56 @@ export class GoogleCalendarService implements CalendarProvider {
     error_message: null,
   };
 
+  getClientId(): string {
+    return loadCustomClientId() || getEnvGoogleClientId();
+  }
+
+  getClientIdSource(): 'custom' | 'env' | 'none' {
+    if (loadCustomClientId()) {
+      return 'custom';
+    }
+    if (getEnvGoogleClientId()) {
+      return 'env';
+    }
+    return 'none';
+  }
+
+  setCustomClientId(rawClientId: string): void {
+    const trimmed = rawClientId.trim();
+    if (!trimmed) {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          window.localStorage.removeItem(CLIENT_ID_STORAGE_KEY);
+        } catch {
+          // Non-fatal storage cleanup
+        }
+      }
+      this.syncState = {
+        ...this.syncState,
+        status: this.isConnected() ? 'synced' : 'disconnected',
+        error_message: null,
+      };
+      return;
+    }
+
+    if (!isValidGoogleClientId(trimmed)) {
+      throw new Error(
+        'מזהה הלקוח אינו תקין — עליו להסתיים ב-apps.googleusercontent.com.',
+      );
+    }
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, trimmed);
+    }
+    this.syncState = {
+      ...this.syncState,
+      status: this.isConnected() ? 'synced' : 'disconnected',
+      error_message: null,
+    };
+  }
+
   isConfigured(): boolean {
-    return getGoogleClientId().length > 0;
+    return this.getClientId().length > 0;
   }
 
   isConnected(): boolean {
@@ -255,16 +349,17 @@ export class GoogleCalendarService implements CalendarProvider {
   }
 
   async connect(): Promise<CalendarSyncState> {
-    const clientId = getGoogleClientId();
+    const clientId = this.getClientId();
     if (!clientId) {
       this.syncState = {
         status: 'disconnected',
         last_synced_at: this.meta.last_synced_at,
         sync_token: null,
-        error_message: 'חיבור Google Calendar אינו מוגדר כרגע בסביבה זו.',
+        error_message:
+          'חיבור Google Calendar טרם הוגדר. יש להזין מזהה לקוח (Client ID) במסך ההגדרות.',
       };
       throw new Error(
-        'חיבור Google Calendar אינו מוגדר כרגע בסביבה זו. ניתן להמשיך לתכנן ולשבץ חסימות ידניות ביומן.',
+        'חיבור Google Calendar טרם הוגדר. יש להזין מזהה לקוח (Client ID) במסך ההגדרות.',
       );
     }
 
@@ -278,12 +373,27 @@ export class GoogleCalendarService implements CalendarProvider {
       accessToken: string;
       expiresIn: number;
     }>((resolve, reject) => {
+      let settled = false;
+      const settleResolve = (val: {
+        accessToken: string;
+        expiresIn: number;
+      }) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+      const settleReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      };
+
       const tokenClient = oauth2.initTokenClient({
         client_id: clientId,
         scope: GCAL_SCOPES,
         callback: (response) => {
           if (response.error || !response.access_token) {
-            reject(
+            settleReject(
               new Error(
                 response.error_description ||
                   'ההתחברות ל-Google Calendar בוטלה או נדחתה.',
@@ -291,13 +401,36 @@ export class GoogleCalendarService implements CalendarProvider {
             );
             return;
           }
-          resolve({
+          settleResolve({
             accessToken: response.access_token,
             expiresIn: response.expires_in ?? 3600,
           });
         },
+        error_callback: (err) => {
+          if (err.type === 'popup_failed_to_open') {
+            settleReject(
+              new Error(
+                'הדפדפן חסם את חלון ההתחברות של Google. יש לאפשר חלונות קופצים לאתר זה ולנסות שוב.',
+              ),
+            );
+            return;
+          }
+          if (err.type === 'popup_closed') {
+            settleReject(
+              new Error('חלון ההתחברות של Google נסגר לפני השלמת האישור.'),
+            );
+            return;
+          }
+          settleReject(
+            new Error(
+              'התחברות Google נכשלה. ודא שכתובת האתר מוגדרת תחת Authorized JavaScript origins ב-Google Cloud.',
+            ),
+          );
+        },
       });
-      tokenClient.requestAccessToken({ prompt: 'consent' });
+      tokenClient.requestAccessToken({
+        prompt: this.meta.last_synced_at ? '' : 'consent',
+      });
     });
 
     this.token = {
@@ -341,11 +474,17 @@ export class GoogleCalendarService implements CalendarProvider {
     };
   }
 
-  async listUserCalendars(): Promise<GoogleCalendarListItem[]> {
+  async listUserCalendars(): Promise<GoogleCalendarSummary[]> {
     const res = await this.fetchWithAuth<GoogleCalendarListResponse>(
       `${GCAL_API_BASE}/users/me/calendarList`,
     );
-    return res.items ?? [];
+    return (res.items ?? []).map((item) => ({
+      id: item.id,
+      summary: item.summary?.trim() || (item.primary ? 'יומן ראשי' : item.id),
+      primary: Boolean(item.primary),
+      backgroundColor: item.backgroundColor,
+      accessRole: item.accessRole,
+    }));
   }
 
   async ensureSprintCalendar(
@@ -353,7 +492,7 @@ export class GoogleCalendarService implements CalendarProvider {
   ): Promise<string> {
     const calendars = await this.listUserCalendars();
 
-    if (preferredCalendarId) {
+    if (preferredCalendarId && preferredCalendarId !== 'primary') {
       const existingById = calendars.find((c) => c.id === preferredCalendarId);
       if (existingById) {
         this.meta.write_calendar_id = existingById.id;
@@ -371,21 +510,30 @@ export class GoogleCalendarService implements CalendarProvider {
       return existingByName.id;
     }
 
-    const created = await this.fetchWithAuth<{ id: string }>(
-      `${GCAL_API_BASE}/calendars`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          summary: SPRINT_CALENDAR_NAME,
-          description: 'בלוקי עבודה מתוכננים מאפליקציית מוכן לשלישי',
-          timeZone: getBrowserTimeZone(),
-        }),
-      },
-    );
+    try {
+      const created = await this.fetchWithAuth<{ id: string }>(
+        `${GCAL_API_BASE}/calendars`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            summary: SPRINT_CALENDAR_NAME,
+            description: 'בלוקי עבודה מתוכננים מאפליקציית מוכן לשלישי',
+            timeZone: getBrowserTimeZone(),
+          }),
+        },
+      );
 
-    this.meta.write_calendar_id = created.id;
-    saveSyncMetadata(this.meta);
-    return created.id;
+      this.meta.write_calendar_id = created.id;
+      saveSyncMetadata(this.meta);
+      return created.id;
+    } catch (error) {
+      if (error instanceof GoogleApiError && error.status === 403) {
+        this.meta.write_calendar_id = 'primary';
+        saveSyncMetadata(this.meta);
+        return 'primary';
+      }
+      throw error;
+    }
   }
 
   async fetchEvents(
@@ -412,14 +560,19 @@ export class GoogleCalendarService implements CalendarProvider {
     try {
       const targetCalendarIds = (
         calendarIds.length > 0 ? calendarIds : ['primary']
-      ).filter((id) => id !== this.meta.write_calendar_id);
+      ).filter(
+        (id) =>
+          !this.meta.write_calendar_id ||
+          this.meta.write_calendar_id === 'primary' ||
+          id !== this.meta.write_calendar_id,
+      );
 
       const rangeStartMs = new Date(rangeStartIso).getTime();
       const rangeEndMs = new Date(rangeEndIso).getTime();
       const allEvents: CalendarEvent[] = [];
 
       for (const calId of targetCalendarIds) {
-        const events = await this.fetchCalendarWithSyncToken(
+        const events = await this.fetchCalendarEventsInRange(
           calId,
           rangeStartIso,
           rangeEndIso,
@@ -445,7 +598,7 @@ export class GoogleCalendarService implements CalendarProvider {
       this.syncState = {
         status: 'synced',
         last_synced_at: nowIso,
-        sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+        sync_token: null,
         error_message: null,
       };
 
@@ -456,9 +609,9 @@ export class GoogleCalendarService implements CalendarProvider {
           ? error.message
           : 'הסנכרון מול Google Calendar נכשל.';
       this.syncState = {
-        status: 'error',
+        status: this.isConnected() ? 'error' : 'disconnected',
         last_synced_at: this.meta.last_synced_at,
-        sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+        sync_token: null,
         error_message: message,
       };
       throw error;
@@ -556,42 +709,11 @@ export class GoogleCalendarService implements CalendarProvider {
     }
   }
 
-  private async fetchCalendarWithSyncToken(
+  private async fetchCalendarEventsInRange(
     calendarId: string,
     rangeStartIso: string,
     rangeEndIso: string,
   ): Promise<CalendarEvent[]> {
-    const existingSyncToken = this.meta.sync_tokens[calendarId];
-
-    if (existingSyncToken) {
-      try {
-        const incremental = await this.fetchAllPages(calendarId, {
-          syncToken: existingSyncToken,
-          showDeleted: 'true',
-        });
-        const merged = this.mergeIncrementalEvents(
-          this.meta.cached_events_by_calendar[calendarId] ?? [],
-          incremental.items,
-          calendarId,
-        );
-        this.meta.cached_events_by_calendar[calendarId] = merged;
-        if (incremental.nextSyncToken) {
-          this.meta.sync_tokens[calendarId] = incremental.nextSyncToken;
-        }
-        saveSyncMetadata(this.meta);
-        return merged;
-      } catch (error) {
-        if (error instanceof GoogleApiError && error.status === 410) {
-          delete this.meta.sync_tokens[calendarId];
-          delete this.meta.cached_events_by_calendar[calendarId];
-          saveSyncMetadata(this.meta);
-        } else {
-          throw error;
-        }
-      }
-    }
-
-    // Full sync fallback (or initial sync)
     const full = await this.fetchAllPages(calendarId, {
       timeMin: toRfc3339(rangeStartIso),
       timeMax: toRfc3339(rangeEndIso),
@@ -601,9 +723,6 @@ export class GoogleCalendarService implements CalendarProvider {
 
     const normalized = this.normalizeGoogleEvents(full.items, calendarId);
     this.meta.cached_events_by_calendar[calendarId] = normalized;
-    if (full.nextSyncToken) {
-      this.meta.sync_tokens[calendarId] = full.nextSyncToken;
-    }
     saveSyncMetadata(this.meta);
     return normalized;
   }
@@ -644,6 +763,17 @@ export class GoogleCalendarService implements CalendarProvider {
       if (item.status === 'cancelled') {
         continue;
       }
+      if (item.transparency === 'transparent') {
+        continue;
+      }
+      if (
+        item.attendees?.some((a) => a.self && a.responseStatus === 'declined')
+      ) {
+        continue;
+      }
+      if (item.extendedProperties?.private?.readyForTuesdayTaskId) {
+        continue;
+      }
       const start = item.start?.dateTime;
       const end = item.end?.dateTime;
       if (!start || !end) {
@@ -660,38 +790,6 @@ export class GoogleCalendarService implements CalendarProvider {
       });
     }
     return events;
-  }
-
-  private mergeIncrementalEvents(
-    existing: CalendarEvent[],
-    updates: GoogleEventItem[],
-    calendarId: string,
-  ): CalendarEvent[] {
-    const byId = new Map<string, CalendarEvent>(
-      existing.map((ev) => [ev.id, ev]),
-    );
-    for (const item of updates) {
-      const key = `gcal:${calendarId}:${item.id}`;
-      if (item.status === 'cancelled') {
-        byId.delete(key);
-        continue;
-      }
-      const start = item.start?.dateTime;
-      const end = item.end?.dateTime;
-      if (!start || !end) {
-        continue;
-      }
-      byId.set(key, {
-        id: key,
-        source: 'google_external',
-        title: item.summary?.trim() || 'אירוע מהיומן',
-        start,
-        end,
-        calendar_id: calendarId,
-        is_locked: true,
-      });
-    }
-    return Array.from(byId.values());
   }
 
   private async fetchWithAuth<T>(
@@ -725,9 +823,41 @@ export class GoogleCalendarService implements CalendarProvider {
     }
 
     if (!response.ok) {
+      let body: GoogleApiErrorResponse | null = null;
+      try {
+        body = (await response.json()) as GoogleApiErrorResponse;
+      } catch {
+        // Ignore non-JSON error body
+      }
+      const reason = body?.error?.errors?.[0]?.reason;
+      const rawMessage = body?.error?.message ?? '';
+
+      if (
+        reason === 'accessNotConfigured' ||
+        rawMessage.includes('has not been used in project')
+      ) {
+        throw new GoogleApiError(
+          response.status,
+          'Google Calendar API אינו מופעל בפרויקט ב-Google Cloud Console. יש להפעיל אותו ולנסות שוב.',
+        );
+      }
+      if (response.status === 403) {
+        throw new GoogleApiError(
+          response.status,
+          'אין הרשאה מספקת לגישה ל-Google Calendar. נסה להתנתק ולהתחבר מחדש ולאשר את כל ההרשאות.',
+        );
+      }
+      if (response.status === 429) {
+        throw new GoogleApiError(
+          response.status,
+          'חריגה זמנית ממכסת הבקשות של Google Calendar. נסה שוב בעוד מספר שניות.',
+        );
+      }
       throw new GoogleApiError(
         response.status,
-        `שגיאת Google Calendar (${response.status}).`,
+        rawMessage
+          ? `שגיאת Google Calendar (${response.status}): ${rawMessage}`
+          : `שגיאת Google Calendar (${response.status}).`,
       );
     }
 
@@ -757,7 +887,10 @@ export class GoogleCalendarService implements CalendarProvider {
         existing.addEventListener('load', () => resolve(), { once: true });
         existing.addEventListener(
           'error',
-          () => reject(new Error('שגיאה בטעינת ספריית Google Identity.')),
+          () => {
+            this.gisLoadPromise = null;
+            reject(new Error('שגיאה בטעינת ספריית Google Identity.'));
+          },
           { once: true },
         );
         return;
@@ -768,8 +901,10 @@ export class GoogleCalendarService implements CalendarProvider {
       script.async = true;
       script.defer = true;
       script.onload = () => resolve();
-      script.onerror = () =>
+      script.onerror = () => {
+        this.gisLoadPromise = null;
         reject(new Error('שגיאה בטעינת ספריית ההזדהות של Google.'));
+      };
       document.head.appendChild(script);
     });
 

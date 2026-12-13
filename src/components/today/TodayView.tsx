@@ -21,6 +21,7 @@ export interface TodayViewProps {
   onNavigateTab: (tab: AppTab) => void;
   onStartFocus: (taskId: string) => void;
   onOpenWrapUp: () => void;
+  onOpenCalendarSettings?: () => void;
 }
 
 function dedupeById(list: Task[]): Task[] {
@@ -36,6 +37,7 @@ export function TodayView({
   onNavigateTab,
   onStartFocus,
   onOpenWrapUp,
+  onOpenCalendarSettings,
 }: TodayViewProps) {
   const {
     asyncState,
@@ -218,7 +220,11 @@ export function TodayView({
         <div className="grid grid-cols-12 gap-6 items-start">
           <div className="col-span-7 min-w-0">{mainContent}</div>
           <div className="col-span-5 min-w-0 sticky top-20">
-            <CalendarView embedded onStartFocus={onStartFocus} />
+            <CalendarView
+              embedded
+              onStartFocus={onStartFocus}
+              onOpenCalendarSettings={onOpenCalendarSettings}
+            />
           </div>
         </div>
       ) : (

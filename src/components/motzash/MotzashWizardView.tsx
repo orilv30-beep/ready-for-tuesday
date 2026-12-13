@@ -10,9 +10,15 @@ import { Step2TaskBasket } from './Step2TaskBasket';
 import { Step3AnchorLock } from './Step3AnchorLock';
 import { WizardStepper, type WizardStepNumber } from './WizardStepper';
 
-export function MotzashWizardView({ onComplete }: { onComplete: () => void }) {
+export function MotzashWizardView({
+  onComplete,
+  onOpenCalendarSettings,
+}: {
+  onComplete: () => void;
+  onOpenCalendarSettings?: () => void;
+}) {
   const {
-    asyncState, settings, activeSprint, tasks, templates, externalEvents, calendarSync,
+    asyncState, settings, activeSprint, tasks, templates, externalEvents, calendarSync, isGoogleCalendarConfigured,
     actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
     addManualExternalEvent, deleteManualExternalEvent, applyRecurringTemplatesToSprint,
     startOrUpdateMotzashSprint,
@@ -157,7 +163,13 @@ export function MotzashWizardView({ onComplete }: { onComplete: () => void }) {
           weekStartDate={weekStartDate} settings={settings} externalEvents={externalEvents}
           calendarSync={calendarSync} templates={templates} templatesLoaded={templatesLoaded}
           onSyncCalendar={async () => { await syncGoogleCalendar(`${weekStartDate}T00:00:00`, `${getSprintDayDateIso(weekStartDate, 'monday')}T23:59:59`); }}
-          onConnectCalendar={async () => { await connectGoogleCalendar(); }}
+          onConnectCalendar={async () => {
+            if (!isGoogleCalendarConfigured && onOpenCalendarSettings) {
+              onOpenCalendarSettings();
+              return;
+            }
+            await connectGoogleCalendar();
+          }}
           onAddManualBlock={async (input) => { await addManualExternalEvent(input); }}
           onDeleteManualBlock={async (id) => { await deleteManualExternalEvent(id); }}
           onLoadTemplates={handleLoadTemplates}

@@ -1,0 +1,344 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  GCAL_SCOPES,
+  GoogleCalendarService,
+  isValidGoogleClientId,
+} from '../services/googleCalendarService';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
+function makeJsonResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+describe('GoogleCalendarService', () => {
+  let localStorageMock: Storage;
+  let sessionStorageMock: Storage;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let mockOauth2: {
+    initTokenClient: ReturnType<typeof vi.fn>;
+    revoke: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    localStorageMock = createMemoryStorage();
+    sessionStorageMock = createMemoryStorage();
+    fetchMock = vi.fn();
+    mockOauth2 = {
+      initTokenClient: vi.fn(),
+      revoke: vi.fn(),
+    };
+
+    const windowMock = {
+      localStorage: localStorageMock,
+      sessionStorage: sessionStorageMock,
+      google: {
+        accounts: {
+          oauth2: mockOauth2,
+        },
+      },
+    };
+
+    vi.stubGlobal('window', windowMock);
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('validates Google OAuth Client ID format accurately', () => {
+    expect(
+      isValidGoogleClientId('1234567890-abc_xyz.apps.googleusercontent.com'),
+    ).toBe(true);
+    expect(
+      isValidGoogleClientId('  987654321-test.apps.googleusercontent.com  '),
+    ).toBe(true);
+    expect(isValidGoogleClientId('')).toBe(false);
+    expect(isValidGoogleClientId('not-a-client-id')).toBe(false);
+    expect(isValidGoogleClientId('123.apps.googleusercontent.com/extra')).toBe(
+      false,
+    );
+  });
+
+  it('persists and clears custom Client ID in localStorage and rejects malformed values', () => {
+    const svc = new GoogleCalendarService();
+    const validId = '11223344-myclient.apps.googleusercontent.com';
+
+    expect(() => svc.setCustomClientId('bad-id')).toThrow(
+      'מזהה הלקוח אינו תקין',
+    );
+    expect(svc.isConfigured()).toBe(false);
+
+    svc.setCustomClientId(`  ${validId}  `);
+    expect(svc.getClientId()).toBe(validId);
+    expect(svc.getClientIdSource()).toBe('custom');
+    expect(svc.isConfigured()).toBe(true);
+    expect(localStorageMock.getItem('ready_for_tuesday_gcal_client_id_v1')).toBe(
+      validId,
+    );
+
+    svc.setCustomClientId('   ');
+    expect(svc.getClientId()).toBe('');
+    expect(svc.isConfigured()).toBe(false);
+  });
+
+  it('includes calendar.app.created, calendar.events, and calendarlist.readonly scopes', () => {
+    const scopes = GCAL_SCOPES.split(/\s+/);
+    expect(scopes).toContain(
+      'https://www.googleapis.com/auth/calendar.app.created',
+    );
+    expect(scopes).toContain('https://www.googleapis.com/auth/calendar.events');
+    expect(scopes).toContain(
+      'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+    );
+  });
+
+  it('rejects cleanly on GIS error_callback without hanging for popup_closed and popup_failed_to_open', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: { error_callback?: (err: { type?: string }) => void }) => ({
+        requestAccessToken: () => {
+          config.error_callback?.({ type: 'popup_closed' });
+        },
+      }),
+    );
+
+    await expect(svc.connect()).rejects.toThrow(
+      'חלון ההתחברות של Google נסגר לפני השלמת האישור.',
+    );
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: { error_callback?: (err: { type?: string }) => void }) => ({
+        requestAccessToken: () => {
+          config.error_callback?.({ type: 'popup_failed_to_open' });
+        },
+      }),
+    );
+
+    await expect(svc.connect()).rejects.toThrow(
+      'הדפדפן חסם את חלון ההתחברות של Google',
+    );
+  });
+
+  it('creates secondary sprint calendar and falls back to primary on HTTP 403', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementation(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-1', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    // Case 1: Secondary calendar creation succeeds
+    fetchMock
+      .mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          items: [{ id: 'user@example.com', summary: 'Primary', primary: true }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse(200, { id: 'sprint-cal-123' }),
+      );
+
+    const createdId = await svc.ensureSprintCalendar(null);
+    expect(createdId).toBe('sprint-cal-123');
+    expect(svc.getWriteCalendarId()).toBe('sprint-cal-123');
+
+    // Case 2: POST /calendars returns 403 -> falls back cleanly to 'primary'
+    fetchMock
+      .mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          items: [{ id: 'user@example.com', summary: 'Primary', primary: true }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse(403, {
+          error: { message: 'Insufficient Permission' },
+        }),
+      );
+
+    const fallbackId = await svc.ensureSprintCalendar(null);
+    expect(fallbackId).toBe('primary');
+    expect(svc.getWriteCalendarId()).toBe('primary');
+  });
+
+  it('fetches events by timeMin/timeMax across weeks and filters cancelled, transparent, declined, and app-owned blocks', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementation(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-2', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    // Even if write_calendar_id fell back to 'primary', primary calendar must still be read
+    localStorageMock.setItem(
+      'ready_for_tuesday_gcal_meta_v1',
+      JSON.stringify({
+        last_synced_at: null,
+        write_calendar_id: 'primary',
+        sync_tokens: {},
+        cached_events_by_calendar: {},
+      }),
+    );
+    const svcWithPrimaryWrite = new GoogleCalendarService();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'keep-1',
+            status: 'confirmed',
+            summary: 'פגישת צוות',
+            start: { dateTime: '2026-12-20T09:00:00Z' },
+            end: { dateTime: '2026-12-20T10:00:00Z' },
+          },
+          {
+            id: 'skip-cancelled',
+            status: 'cancelled',
+            summary: 'מבוטל',
+            start: { dateTime: '2026-12-20T10:00:00Z' },
+            end: { dateTime: '2026-12-20T11:00:00Z' },
+          },
+          {
+            id: 'skip-free',
+            status: 'confirmed',
+            transparency: 'transparent',
+            summary: 'תזכורת פנויה',
+            start: { dateTime: '2026-12-20T11:00:00Z' },
+            end: { dateTime: '2026-12-20T12:00:00Z' },
+          },
+          {
+            id: 'skip-declined',
+            status: 'confirmed',
+            summary: 'נדחה',
+            attendees: [{ self: true, responseStatus: 'declined' }],
+            start: { dateTime: '2026-12-20T12:00:00Z' },
+            end: { dateTime: '2026-12-20T13:00:00Z' },
+          },
+          {
+            id: 'skip-app-block',
+            status: 'confirmed',
+            summary: 'בלוק ספרינט עצמי',
+            extendedProperties: {
+              private: { readyForTuesdayTaskId: 'task-99' },
+            },
+            start: { dateTime: '2026-12-20T13:00:00Z' },
+            end: { dateTime: '2026-12-20T14:00:00Z' },
+          },
+        ],
+      }),
+    );
+
+    const week1Events = await svcWithPrimaryWrite.fetchEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(week1Events).toHaveLength(1);
+    expect(week1Events[0]?.title).toBe('פגישת צוות');
+
+    const firstUrl = new URL(fetchMock.mock.calls[0]![0] as string);
+    expect(firstUrl.searchParams.get('singleEvents')).toBe('true');
+    expect(firstUrl.searchParams.get('orderBy')).toBe('startTime');
+    expect(firstUrl.searchParams.get('timeMin')).toBe('2026-12-20T00:00:00.000Z');
+    expect(firstUrl.searchParams.get('timeMax')).toBe('2026-12-22T00:00:00.000Z');
+    expect(firstUrl.searchParams.has('syncToken')).toBe(false);
+
+    // Fetch a different week cleanly with updated timeMin/timeMax
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'week2-1',
+            status: 'confirmed',
+            summary: 'שיעור שבוע הבא',
+            start: { dateTime: '2026-12-27T08:30:00Z' },
+            end: { dateTime: '2026-12-27T09:30:00Z' },
+          },
+        ],
+      }),
+    );
+
+    const week2Events = await svcWithPrimaryWrite.fetchEvents(
+      '2026-12-27T00:00:00Z',
+      '2026-12-29T00:00:00Z',
+      ['primary'],
+    );
+    expect(week2Events).toHaveLength(1);
+    expect(week2Events[0]?.title).toBe('שיעור שבוע הבא');
+    const secondUrl = new URL(fetchMock.mock.calls[1]![0] as string);
+    expect(secondUrl.searchParams.get('timeMin')).toBe('2026-12-27T00:00:00.000Z');
+  });
+
+  it('maps Google API accessNotConfigured error to Hebrew guidance message', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementation(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-3', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(403, {
+        error: {
+          message: 'Google Calendar API has not been used in project 12345 before or it is disabled.',
+          errors: [{ reason: 'accessNotConfigured' }],
+        },
+      }),
+    );
+
+    await expect(svc.listUserCalendars()).rejects.toThrow(
+      'Google Calendar API אינו מופעל בפרויקט ב-Google Cloud Console',
+    );
+  });
+});

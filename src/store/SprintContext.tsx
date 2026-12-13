@@ -51,7 +51,10 @@ import {
   instantiateTasksFromTemplates,
   splitTaskIntoTwo,
 } from '../lib/sprintLifecycle';
-import { googleCalendarService } from '../services/googleCalendarService';
+import {
+  googleCalendarService,
+  type GoogleCalendarSummary,
+} from '../services/googleCalendarService';
 import { LocalStorageRepository } from '../services/localStorageRepository';
 import { getActiveStorageMode, resolveRepository } from '../services/repository';
 
@@ -76,6 +79,10 @@ export interface SprintContextValue {
   activeFocusSession: FocusSession | null;
   externalEvents: CalendarEvent[];
   calendarSync: CalendarSyncState;
+  isGoogleCalendarConfigured: boolean;
+  googleClientId: string;
+  googleClientIdSource: 'custom' | 'env' | 'none';
+  userCalendars: GoogleCalendarSummary[];
   storageMode: 'local' | 'supabase';
   progress: SprintProgress;
   sprintCapacity: CapacitySummary;
@@ -134,6 +141,8 @@ export interface SprintContextValue {
   deleteParkingLotItem: (id: string) => Promise<void>;
   grantObligationOverride: () => void;
   revokeObligationOverride: () => void;
+  saveGoogleClientId: (clientId: string) => void;
+  refreshUserCalendars: () => Promise<void>;
   syncGoogleCalendar: (
     rangeStartIso?: string,
     rangeEndIso?: string,
@@ -177,6 +186,16 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   const [calendarSync, setCalendarSync] = useState<CalendarSyncState>(() =>
     googleCalendarService.getSyncState(),
   );
+  const [googleClientId, setGoogleClientId] = useState<string>(() =>
+    googleCalendarService.getClientId(),
+  );
+  const [googleClientIdSource, setGoogleClientIdSource] = useState<
+    'custom' | 'env' | 'none'
+  >(() => googleCalendarService.getClientIdSource());
+  const [userCalendars, setUserCalendars] = useState<GoogleCalendarSummary[]>(
+    [],
+  );
+  const syncOnInitRef = useRef<(() => Promise<void>) | null>(null);
   const [obligationOverrideActive, setObligationOverrideActive] =
     useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -184,6 +203,30 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   const clearActionError = useCallback(() => {
     setActionError(null);
   }, []);
+
+  const refreshUserCalendars = useCallback(async (): Promise<void> => {
+    if (!googleCalendarService.isConnected()) {
+      setUserCalendars([]);
+      return;
+    }
+    try {
+      const calendars = await googleCalendarService.listUserCalendars();
+      setUserCalendars(calendars);
+    } catch {
+      // Non-blocking calendar list fetch
+    }
+  }, []);
+
+  const saveGoogleClientId = useCallback(
+    (clientId: string): void => {
+      googleCalendarService.setCustomClientId(clientId);
+      setGoogleClientId(googleCalendarService.getClientId());
+      setGoogleClientIdSource(googleCalendarService.getClientIdSource());
+      setCalendarSync(googleCalendarService.getSyncState());
+      clearActionError();
+    },
+    [clearActionError],
+  );
 
   const reload = useCallback(async () => {
     setAsyncState((prev) => ({ ...prev, status: 'loading', error: null }));
@@ -195,6 +238,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       snapshotRef.current = loaded;
       setAsyncState({ status: 'success', data: loaded, error: null });
       setCalendarSync(googleCalendarService.getSyncState());
+      if (googleCalendarService.isConnected()) {
+        void refreshUserCalendars();
+        void syncOnInitRef.current?.();
+      } else {
+        setUserCalendars([]);
+      }
     } catch (error) {
       const message =
         error instanceof Error
@@ -206,7 +255,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         error: message,
       }));
     }
-  }, []);
+  }, [refreshUserCalendars]);
 
   useEffect(() => {
     void reload();
@@ -1157,6 +1206,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     [commitSnapshot],
   );
 
+  syncOnInitRef.current = syncGoogleCalendar;
+
   const connectGoogleCalendar = useCallback(async (): Promise<void> => {
     setActionError(null);
     try {
@@ -1172,7 +1223,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           write_calendar_id: writeCalId,
         },
       }));
-      await syncGoogleCalendar();
+      await Promise.all([refreshUserCalendars(), syncGoogleCalendar()]);
     } catch (error) {
       setCalendarSync(googleCalendarService.getSyncState());
       const message =
@@ -1181,11 +1232,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           : 'לא ניתן היה להתחבר ל-Google Calendar.';
       setActionError(message);
     }
-  }, [commitSnapshot, syncGoogleCalendar]);
+  }, [commitSnapshot, refreshUserCalendars, syncGoogleCalendar]);
 
   const disconnectGoogleCalendar = useCallback((): void => {
     googleCalendarService.disconnect();
     setCalendarSync(googleCalendarService.getSyncState());
+    setUserCalendars([]);
     void commitSnapshot((prev) => ({
       ...prev,
       settings: {
@@ -1309,6 +1361,10 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       activeFocusSession: data.activeFocusSession,
       externalEvents: data.externalEvents,
       calendarSync,
+      isGoogleCalendarConfigured: googleClientId.length > 0,
+      googleClientId,
+      googleClientIdSource,
+      userCalendars,
       storageMode,
       progress,
       sprintCapacity,
@@ -1346,6 +1402,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       deleteParkingLotItem,
       grantObligationOverride,
       revokeObligationOverride,
+      saveGoogleClientId,
+      refreshUserCalendars,
       syncGoogleCalendar,
       connectGoogleCalendar,
       disconnectGoogleCalendar,
@@ -1359,6 +1417,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       asyncState,
       data,
       calendarSync,
+      googleClientId,
+      googleClientIdSource,
+      userCalendars,
       storageMode,
       progress,
       sprintCapacity,
@@ -1396,6 +1457,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       deleteParkingLotItem,
       grantObligationOverride,
       revokeObligationOverride,
+      saveGoogleClientId,
+      refreshUserCalendars,
       syncGoogleCalendar,
       connectGoogleCalendar,
       disconnectGoogleCalendar,

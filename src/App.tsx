@@ -16,6 +16,7 @@ function AppShell() {
   const { activeSprint, activeFocusSession, startFocusSession } = useSprint();
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<'general' | 'calendar'>('general');
   const [wrapUpOpen, setWrapUpOpen] = useState(false);
 
   if (activeFocusSession) {
@@ -31,13 +32,23 @@ function AppShell() {
     void startFocusSession(taskId);
   };
 
+  const openGeneralSettings = () => {
+    setSettingsFocusSection('general');
+    setSettingsOpen(true);
+  };
+
+  const openCalendarSettings = () => {
+    setSettingsFocusSection('calendar');
+    setSettingsOpen(true);
+  };
+
   return (
     <>
       <DesktopShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         hasActiveSprint={Boolean(activeSprint)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openGeneralSettings}
         onOpenWrapUp={() => setWrapUpOpen(true)}
         header={
           <AppHeader
@@ -45,7 +56,7 @@ function AppShell() {
             dateLabel={dateLabel}
             hasActiveStudioProject={Boolean(activeSprint?.has_active_studio_project)}
             hasActiveSprint={Boolean(activeSprint)}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={openGeneralSettings}
             onOpenWrapUp={() => setWrapUpOpen(true)}
           />
         }
@@ -55,18 +66,29 @@ function AppShell() {
             onNavigateTab={setActiveTab}
             onStartFocus={handleStartFocus}
             onOpenWrapUp={() => setWrapUpOpen(true)}
+            onOpenCalendarSettings={openCalendarSettings}
           />
         )}
         {activeTab === 'calendar' && (
-          <CalendarView onStartFocus={handleStartFocus} />
+          <CalendarView
+            onStartFocus={handleStartFocus}
+            onOpenCalendarSettings={openCalendarSettings}
+          />
         )}
         {activeTab === 'motzash' && (
-          <MotzashWizardView onComplete={() => setActiveTab('today')} />
+          <MotzashWizardView
+            onComplete={() => setActiveTab('today')}
+            onOpenCalendarSettings={openCalendarSettings}
+          />
         )}
         {activeTab === 'backlog' && <BacklogView />}
       </DesktopShell>
 
-      <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsModal
+        isOpen={settingsOpen}
+        initialFocus={settingsFocusSection}
+        onClose={() => setSettingsOpen(false)}
+      />
       <MondayWrapUpModal
         isOpen={wrapUpOpen}
         onClose={() => setWrapUpOpen(false)}

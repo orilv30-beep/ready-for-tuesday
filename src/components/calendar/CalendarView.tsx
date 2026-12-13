@@ -22,9 +22,17 @@ function getEventLocalDateIso(isoDateTime: string): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function CalendarView({ embedded = false, onStartFocus }: { embedded?: boolean; onStartFocus?: (taskId: string) => void }) {
+export function CalendarView({
+  embedded = false,
+  onStartFocus,
+  onOpenCalendarSettings,
+}: {
+  embedded?: boolean;
+  onStartFocus?: (taskId: string) => void;
+  onOpenCalendarSettings?: () => void;
+}) {
   const {
-    asyncState, settings, activeSprint, tasks, externalEvents, calendarSync,
+    asyncState, settings, activeSprint, tasks, externalEvents, calendarSync, isGoogleCalendarConfigured,
     actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
     unscheduleTaskBlock, deleteManualExternalEvent,
   } = useSprint();
@@ -107,7 +115,13 @@ export function CalendarView({ embedded = false, onStartFocus }: { embedded?: bo
         onSelectDay={setSelectedDay}
         onJumpToday={() => setSelectedDay(getTodaySprintDayKey())}
         onSync={handleSync}
-        onConnect={() => void connectGoogleCalendar()}
+        onConnect={() => {
+          if (!isGoogleCalendarConfigured && onOpenCalendarSettings) {
+            onOpenCalendarSettings();
+            return;
+          }
+          void connectGoogleCalendar();
+        }}
       />
 
       <MorningCapacityStrip
@@ -134,7 +148,7 @@ export function CalendarView({ embedded = false, onStartFocus }: { embedded?: bo
         </Button>
         <p className="text-[11px] text-[#8C7D70] text-center sm:text-end">
           {calendarSync.status === 'synced'
-            ? 'שינויים ב-Google Calendar מסתנכרנים אוטומטית לכאן.'
+            ? 'בלוקי הספרינט נשמרים ליומן Google Calendar; לחץ "סנכרן" לעדכון אירועים חיצוניים.'
             : 'מצב מקומי — ניתן לשבץ בלוקים ידנית ולחבר יומן מההגדרות.'}
         </p>
       </div>

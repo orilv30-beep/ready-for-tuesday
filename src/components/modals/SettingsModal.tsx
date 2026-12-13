@@ -1,7 +1,23 @@
-import { useEffect, useState } from 'react';
-import { Calendar, Database, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
-import { ERRANDS_CAP_MAX, ERRANDS_CAP_MIN } from '../../lib/constants';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Database,
+  ExternalLink,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  ERRANDS_CAP_MAX,
+  ERRANDS_CAP_MIN,
+  SPRINT_CALENDAR_NAME,
+} from '../../lib/constants';
 import { formatRelativeSyncTimeHebrew } from '../../lib/dateUtils';
+import { isValidGoogleClientId } from '../../services/googleCalendarService';
 import { useSprint } from '../../store/SprintContext';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -9,20 +25,34 @@ import { Modal } from '../ui/Modal';
 export interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialFocus?: 'general' | 'calendar';
 }
 
-export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
+export function SettingsModal({
+  isOpen,
+  onClose,
+  initialFocus = 'general',
+}: SettingsModalProps) {
   const {
     settings,
     calendarSync,
+    isGoogleCalendarConfigured,
+    googleClientId,
+    googleClientIdSource,
+    userCalendars,
+    actionError,
+    clearActionError,
     storageMode,
     updateSettings,
+    saveGoogleClientId,
     connectGoogleCalendar,
     disconnectGoogleCalendar,
     syncGoogleCalendar,
     loadExampleSprint,
     resetAllData,
   } = useSprint();
+
+  const calendarSectionRef = useRef<HTMLElement | null>(null);
 
   const [morningStart, setMorningStart] = useState(settings.morning_peak_start);
   const [morningEnd, setMorningEnd] = useState(settings.morning_peak_end);
@@ -33,6 +63,21 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [clientIdInput, setClientIdInput] = useState(googleClientId);
+  const [showClientConfig, setShowClientConfig] = useState(!isGoogleCalendarConfigured);
+  const [guideOpen, setGuideOpen] = useState(!isGoogleCalendarConfigured);
+  const [clientIdFeedback, setClientIdFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [originCopied, setOriginCopied] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+
+  const currentOrigin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://orilv30-beep.github.io';
+
   useEffect(() => {
     if (!isOpen) return;
     setMorningStart(settings.morning_peak_start);
@@ -42,7 +87,22 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     setShortcutUrl(settings.os_focus_shortcut_url ?? '');
     setFormError(null);
     setConfirmReset(false);
-  }, [isOpen, settings]);
+    setClientIdInput(googleClientId);
+    setClientIdFeedback(null);
+    setShowClientConfig(!isGoogleCalendarConfigured || initialFocus === 'calendar');
+    setGuideOpen(!isGoogleCalendarConfigured);
+  }, [isOpen, settings, googleClientId, isGoogleCalendarConfigured, initialFocus]);
+
+  useEffect(() => {
+    if (!isOpen || initialFocus !== 'calendar') return;
+    const timer = window.setTimeout(() => {
+      calendarSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, initialFocus]);
 
   const handleSave = async () => {
     if (morningStart >= morningEnd) {
@@ -68,6 +128,135 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setSaving(false);
     }
   };
+
+  const handleCopyOrigin = async () => {
+    try {
+      await navigator.clipboard.writeText(currentOrigin);
+      setOriginCopied(true);
+      window.setTimeout(() => setOriginCopied(false), 2000);
+    } catch {
+      setClientIdFeedback({
+        type: 'error',
+        text: `העתק ידנית את כתובת המקור: ${currentOrigin}`,
+      });
+    }
+  };
+
+  const handleSaveClientId = () => {
+    try {
+      saveGoogleClientId(clientIdInput);
+      const trimmed = clientIdInput.trim();
+      setClientIdFeedback({
+        type: 'success',
+        text: trimmed
+          ? 'מזהה הלקוח נשמר בדפדפן בהצלחה.'
+          : 'מזהה הלקוח המקומי הוסר.',
+      });
+    } catch (error) {
+      setClientIdFeedback({
+        type: 'error',
+        text:
+          error instanceof Error ? error.message : 'שגיאה בשמירת מזהה הלקוח.',
+      });
+    }
+  };
+
+  const handleConnectWithClientId = async () => {
+    const trimmed = clientIdInput.trim();
+    if (!trimmed) {
+      setClientIdFeedback({
+        type: 'error',
+        text: 'יש להזין מזהה לקוח (Client ID) לפני ההתחברות.',
+      });
+      return;
+    }
+    try {
+      saveGoogleClientId(trimmed);
+      setClientIdFeedback(null);
+    } catch (error) {
+      setClientIdFeedback({
+        type: 'error',
+        text:
+          error instanceof Error ? error.message : 'מזהה הלקוח אינו תקין.',
+      });
+      return;
+    }
+
+    setConnecting(true);
+    try {
+      await connectGoogleCalendar();
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleDirectConnect = async () => {
+    clearActionError();
+    setClientIdFeedback(null);
+    setConnecting(true);
+    try {
+      await connectGoogleCalendar();
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleClearCustomClientId = () => {
+    saveGoogleClientId('');
+    setClientIdInput(googleClientIdSource === 'env' ? googleClientId : '');
+    setClientIdFeedback({
+      type: 'success',
+      text: 'המזהה המקומי הוסר.',
+    });
+  };
+
+  const handleToggleCalendarSelection = async (calendarId: string, isPrimary: boolean) => {
+    const primaryCal = userCalendars.find((c) => c.primary);
+    const normalizedSelected = new Set(
+      settings.selected_calendar_ids.map((id) =>
+        id === 'primary' && primaryCal ? primaryCal.id : id,
+      ),
+    );
+    const targetId = isPrimary && primaryCal ? primaryCal.id : calendarId;
+
+    if (normalizedSelected.has(targetId)) {
+      if (normalizedSelected.size <= 1) {
+        setClientIdFeedback({
+          type: 'error',
+          text: 'יש להשאיר לפחות יומן אחד מסומן לקריאת אילוצים.',
+        });
+        return;
+      }
+      normalizedSelected.delete(targetId);
+    } else {
+      normalizedSelected.add(targetId);
+    }
+
+    setClientIdFeedback(null);
+    await updateSettings({
+      selected_calendar_ids: Array.from(normalizedSelected),
+    });
+    void syncGoogleCalendar();
+  };
+
+  const trimmedClientInput = clientIdInput.trim();
+  const isDirtyClientId = trimmedClientInput !== googleClientId;
+  const activeWriteCalendarName =
+    settings.write_calendar_id === 'primary'
+      ? 'יומן ראשי'
+      : userCalendars.find((c) => c.id === settings.write_calendar_id)?.summary ??
+        SPRINT_CALENDAR_NAME;
+
+  const selectableCalendars = userCalendars.filter(
+    (c) =>
+      !settings.write_calendar_id ||
+      settings.write_calendar_id === 'primary' ||
+      c.id !== settings.write_calendar_id,
+  );
+
+  const displayedCalendarError =
+    calendarSync.error_message ||
+    (calendarSync.status !== 'synced' ? actionError : null);
 
   return (
     <Modal
@@ -166,48 +355,296 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           </label>
         </section>
 
-        <section className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-white p-3.5">
+        <section
+          ref={calendarSectionRef}
+          className="space-y-3 rounded-xl border border-[#E2D6C5] bg-white p-3.5"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold text-[#2E241C]">
               <Calendar className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
               <span>חיבור Google Calendar</span>
             </div>
-            <span className="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-medium text-[#5E5045]">
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                calendarSync.status === 'synced'
+                  ? 'bg-[#EEF4E8] text-[#4A6B42]'
+                  : calendarSync.status === 'error'
+                    ? 'bg-[#FDF2F0] text-[#B44332]'
+                    : !isGoogleCalendarConfigured
+                      ? 'bg-[#FDF6EC] text-[#6B4423]'
+                      : 'bg-[#F4EFE6] text-[#5E5045]'
+              }`}
+            >
               {calendarSync.status === 'synced'
                 ? 'מחובר ומסונכרן'
                 : calendarSync.status === 'syncing'
                   ? 'מסנכרן...'
                   : calendarSync.status === 'error'
                     ? 'שגיאה'
-                    : 'לא מחובר'}
+                    : !isGoogleCalendarConfigured
+                      ? 'ממתין להגדרה'
+                      : 'לא מחובר'}
             </span>
           </div>
 
           <p className="text-xs text-[#8C7D70]">
             מצב סנכרון: {formatRelativeSyncTimeHebrew(calendarSync.last_synced_at)}
           </p>
-          {calendarSync.error_message && (
-            <p className="text-xs text-[#B44332]">{calendarSync.error_message}</p>
+
+          {displayedCalendarError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-[#E5B8B0] bg-[#FDF2F0] px-2.5 py-2 text-xs text-[#8E2F21]"
+            >
+              {displayedCalendarError}
+            </p>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            {calendarSync.status === 'synced' ? (
-              <>
-                <Button variant="outline" size="sm" onClick={() => void syncGoogleCalendar()}>
+          {clientIdFeedback && (
+            <p
+              role={clientIdFeedback.type === 'error' ? 'alert' : 'status'}
+              className={`rounded-lg border px-2.5 py-2 text-xs ${
+                clientIdFeedback.type === 'error'
+                  ? 'border-[#E5B8B0] bg-[#FDF2F0] text-[#8E2F21]'
+                  : 'border-[#C5D4BC] bg-[#EEF4E8] text-[#3E5C37]'
+              }`}
+            >
+              {clientIdFeedback.text}
+            </p>
+          )}
+
+          {calendarSync.status === 'synced' ? (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-2 text-xs text-[#5E5045]">
+                <span>יומן כתיבת בלוקים: </span>
+                <span className="font-semibold text-[#2E241C]">
+                  {activeWriteCalendarName}
+                </span>
+              </div>
+
+              {selectableCalendars.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[#2E241C]">
+                    יומנים שייקראו כזמן תפוס:
+                  </p>
+                  <div className="max-h-36 overflow-y-auto space-y-1 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] p-2">
+                    {selectableCalendars.map((cal) => {
+                      const isChecked =
+                        settings.selected_calendar_ids.includes(cal.id) ||
+                        (cal.primary &&
+                          settings.selected_calendar_ids.includes('primary'));
+                      return (
+                        <label
+                          key={cal.id}
+                          className="flex min-h-[34px] items-center gap-2 rounded-md px-2 py-1 text-xs text-[#2E241C] hover:bg-white cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() =>
+                              void handleToggleCalendarSelection(cal.id, cal.primary)
+                            }
+                            className="h-4 w-4 rounded accent-[#6B4423]"
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {cal.summary}
+                            {cal.primary ? ' (ראשי)' : ''}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void syncGoogleCalendar()}
+                >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>סנכרן עכשיו</span>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => disconnectGoogleCalendar()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => disconnectGoogleCalendar()}
+                >
                   נתק יומן
                 </Button>
-              </>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => void connectGoogleCalendar()}>
-                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>חבר Google Calendar</span>
-              </Button>
-            )}
-          </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {isGoogleCalendarConfigured && !isDirtyClientId && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={connecting}
+                  onClick={() => void handleDirectConnect()}
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>חבר Google Calendar</span>
+                </Button>
+              )}
+
+              {isGoogleCalendarConfigured && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClientConfig((prev) => !prev)}
+                >
+                  <span>הגדרת מזהה לקוח</span>
+                  {showClientConfig ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {showClientConfig && calendarSync.status !== 'synced' && (
+            <div className="space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#2E241C]">
+                  מזהה לקוח Google OAuth (Client ID)
+                </span>
+                {googleClientIdSource === 'env' && (
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#5E5045] border border-[#E2D6C5]">
+                    מוגדר מהשרת (ניתן לדרוס מקומית)
+                  </span>
+                )}
+                {googleClientIdSource === 'custom' && (
+                  <button
+                    type="button"
+                    onClick={handleClearCustomClientId}
+                    className="text-[11px] font-medium text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                  >
+                    נקה
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="text"
+                dir="ltr"
+                value={clientIdInput}
+                onChange={(e) => {
+                  setClientIdInput(e.target.value);
+                  if (clientIdFeedback) setClientIdFeedback(null);
+                }}
+                placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                aria-label="מזהה לקוח Google OAuth"
+                className="w-full h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+              />
+
+              {trimmedClientInput.length > 0 &&
+                !isValidGoogleClientId(trimmedClientInput) && (
+                  <p className="text-[11px] text-[#B44332]">
+                    המזהה צריך להסתיים ב-<span dir="ltr">.apps.googleusercontent.com</span>
+                  </p>
+                )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSaveClientId}
+                >
+                  <span>שמור מזהה לקוח</span>
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={connecting}
+                  onClick={() => void handleConnectWithClientId()}
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>שמור וחבר יומן</span>
+                </Button>
+              </div>
+
+              <div className="border-t border-[#E2D6C5] pt-2.5">
+                <button
+                  type="button"
+                  aria-expanded={guideOpen}
+                  onClick={() => setGuideOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between text-xs font-bold text-[#6B4423] cursor-pointer"
+                >
+                  <span>מדריך הגדרה מהיר (2 דקות)</span>
+                  {guideOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+
+                {guideOpen && (
+                  <div className="mt-2.5 space-y-2.5 text-xs text-[#5E5045] leading-relaxed">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2D6C5] bg-white px-2.5 py-1.5">
+                      <code
+                        dir="ltr"
+                        className="text-[11px] font-medium text-[#2E241C] break-all"
+                      >
+                        {currentOrigin}
+                      </code>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleCopyOrigin()}
+                      >
+                        {originCopied ? (
+                          <Check
+                            className="h-3.5 w-3.5 text-[#4A6B42]"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{originCopied ? 'הועתק' : 'העתק כתובת מקור'}</span>
+                      </Button>
+                    </div>
+
+                    <ol className="list-decimal ps-4 space-y-1.5">
+                      <li>
+                        ב-
+                        <a
+                          href="https://console.cloud.google.com/apis/credentials"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#6B4423] underline underline-offset-2"
+                        >
+                          <span>Google Cloud Console</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        , צור פרויקט והפעל את <strong>Google Calendar API</strong> תחת{' '}
+                        <code dir="ltr">APIs &amp; Services → Library</code>.
+                      </li>
+                      <li>
+                        תחת <code dir="ltr">Google Auth platform → Audience</code> (או{' '}
+                        <code dir="ltr">OAuth consent screen</code>), בחר{' '}
+                        <code dir="ltr">External</code> והוסף את כתובת ה-Gmail שלך תחת{' '}
+                        <strong>Test users</strong>.
+                      </li>
+                      <li>
+                        תחת <code dir="ltr">Credentials → Create Credentials → OAuth client ID</code>
+                        , בחר <strong>Web application</strong>, והוסף את כתובת המקור שהעתקת תחת{' '}
+                        <strong>Authorized JavaScript origins</strong>.
+                      </li>
+                      <li>
+                        העתק את ה-<strong>Client ID</strong> (מסתיים ב-
+                        <code dir="ltr">.apps.googleusercontent.com</code>), הדבק בשדה למעלה
+                        ולחץ <strong>&quot;שמור וחבר יומן&quot;</strong>.
+                      </li>
+                    </ol>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-white p-3.5">

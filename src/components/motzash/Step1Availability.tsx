@@ -28,6 +28,15 @@ interface Step1AvailabilityProps {
   onNext: () => void;
 }
 
+function getEventLocalDateIso(isoDateTime: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T/.test(isoDateTime) && !isoDateTime.endsWith('Z') && !/[+-]\d{2}:\d{2}$/.test(isoDateTime)) {
+    return isoDateTime.slice(0, 10);
+  }
+  const date = new Date(isoDateTime);
+  if (Number.isNaN(date.getTime())) return isoDateTime.slice(0, 10);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 export function Step1Availability({
   weekStartDate, settings, externalEvents, calendarSync, templates, templatesLoaded,
   onSyncCalendar, onConnectCalendar, onAddManualBlock, onDeleteManualBlock, onLoadTemplates, onNext,
@@ -45,7 +54,10 @@ export function Step1Availability({
   const dailyPeak = Math.max(0, parseTimeToMinutes(settings.morning_peak_end) - parseTimeToMinutes(settings.morning_peak_start));
   const sundayBlocked = calculateDayExternalBlockedMorningMinutes(sundayIso, settings, externalEvents);
   const mondayBlocked = calculateDayExternalBlockedMorningMinutes(mondayIso, settings, externalEvents);
-  const dayEvents = externalEvents.filter((ev) => ev.start.slice(0, 10) === sundayIso || ev.start.slice(0, 10) === mondayIso);
+  const dayEvents = externalEvents.filter((ev) => {
+    const evDate = getEventLocalDateIso(ev.start);
+    return evDate === sundayIso || evDate === mondayIso;
+  });
 
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();

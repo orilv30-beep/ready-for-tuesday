@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloneDefaultNightGuardSettings } from '../lib/constants';
 import {
+  AUTH_EXCHANGE_TIMEOUT_MS,
+  AUTH_REFRESH_TIMEOUT_MS,
+  AUTH_UNAVAILABLE_MESSAGE,
   GCAL_SCOPES,
   GoogleCalendarService,
   isValidGoogleClientId,
   LEGACY_TOKEN_SESSION_KEY,
+  NO_REFRESH_TOKEN_WARNING,
   PROACTIVE_RENEW_LEAD_MS,
+  REFRESH_BLOB_STORAGE_KEY,
   RENEW_THROTTLE_MS,
   RENEW_WINDOW_MS,
   shouldRenewToken,
@@ -50,6 +55,7 @@ describe('GoogleCalendarService', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let mockOauth2: {
     initTokenClient: ReturnType<typeof vi.fn>;
+    initCodeClient?: ReturnType<typeof vi.fn>;
     revoke: ReturnType<typeof vi.fn>;
   };
 
@@ -77,6 +83,7 @@ describe('GoogleCalendarService', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -996,5 +1003,552 @@ describe('GoogleCalendarService', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('durable OAuth auth-code & refresh-blob flow (VITE_CALENDAR_AUTH_URL)', () => {
+    const AUTH_BASE_URL = 'https://auth.example.test';
+
+    it('renews via POST /api/refresh without opening GIS or emitting needs_reconnect/disconnected, updating token, expiry, and rotated blob', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', `  ${AUTH_BASE_URL}/  `);
+      localStorageMock.setItem(REFRESH_BLOB_STORAGE_KEY, 'synthetic-blob-v1');
+      localStorageMock.setItem(
+        'ready_for_tuesday_gcal_meta_v1',
+        JSON.stringify({
+          has_connected_before: true,
+          last_synced_at: '2026-12-20T08:00:00.000Z',
+          write_calendar_id: 'sprint-cal',
+          account_email: 'teacher@example.com',
+          sync_tokens: {},
+          cached_events_by_calendar: {},
+          cached_ranges: {},
+        }),
+      );
+
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      const observedStatuses: string[] = [svc.getSyncState().status];
+      svc.subscribeSyncState((s) => observedStatuses.push(s.status));
+
+      expect(svc.getSyncState().status).toBe('synced');
+
+      const beforeMs = Date.now();
+      fetchMock.mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          access_token: 'synthetic-refreshed-tok',
+          expires_in: 3600,
+          scope: GCAL_SCOPES,
+          refresh_blob: 'synthetic-blob-v2',
+        }),
+      );
+
+      const ok = await svc.trySilentRefresh();
+      expect(ok).toBe(true);
+      expect(mockOauth2.initTokenClient).not.toHaveBeenCalled();
+      expect(observedStatuses).not.toContain('needs_reconnect');
+      expect(observedStatuses).not.toContain('disconnected');
+      expect(svc.getSyncState().status).toBe('synced');
+      expect(svc.isConnected()).toBe(true);
+      expect(svc.getTokenExpiresAtMs()).toBeGreaterThanOrEqual(
+        beforeMs + 3590 * 1000,
+      );
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain(
+        'synthetic-refreshed-tok',
+      );
+      expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBe(
+        'synthetic-blob-v2',
+      );
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(calledUrl).toBe(`${AUTH_BASE_URL}/api/refresh`);
+      expect(calledInit.method).toBe('POST');
+      expect(calledInit.credentials).toBe('omit');
+      expect(calledInit.headers).toEqual({
+        'Content-Type': 'application/json',
+      });
+      expect(JSON.parse(calledInit.body as string)).toEqual({
+        refresh_blob: 'synthetic-blob-v1',
+      });
+
+      svc.clearProactiveRenewal();
+    });
+
+    it('deletes refresh_blob and marks needs_reconnect without calling GIS on 400 invalid_grant or invalid_blob', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', AUTH_BASE_URL);
+
+      for (const errorCode of ['invalid_grant', 'invalid_blob'] as const) {
+        mockOauth2.initTokenClient.mockClear();
+        fetchMock.mockClear();
+        localStorageMock.clear();
+        localStorageMock.setItem(
+          REFRESH_BLOB_STORAGE_KEY,
+          `synthetic-blob-${errorCode}`,
+        );
+
+        const svc = new GoogleCalendarService();
+        svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+        fetchMock.mockResolvedValueOnce(
+          makeJsonResponse(400, { error: errorCode }),
+        );
+
+        const ok = await svc.trySilentRefresh();
+        expect(ok).toBe(false);
+        expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBeNull();
+        expect(svc.getSyncState().status).toBe('needs_reconnect');
+        expect(mockOauth2.initTokenClient).not.toHaveBeenCalled();
+      }
+    });
+
+    it('falls back to GIS token flow and preserves refresh_blob on network error, 502, and timeout', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', AUTH_BASE_URL);
+
+      // 1. Network failure -> falls back to GIS token flow and keeps blob
+      localStorageMock.setItem(REFRESH_BLOB_STORAGE_KEY, 'synthetic-blob-keep');
+      const svcNet = new GoogleCalendarService();
+      svcNet.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      mockOauth2.initTokenClient.mockImplementationOnce(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            config.callback({
+              access_token: 'synthetic-gis-fallback-1',
+              expires_in: 3600,
+            });
+          },
+        }),
+      );
+
+      expect(await svcNet.trySilentRefresh()).toBe(true);
+      expect(mockOauth2.initTokenClient).toHaveBeenCalledTimes(1);
+      expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBe(
+        'synthetic-blob-keep',
+      );
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain(
+        'synthetic-gis-fallback-1',
+      );
+      svcNet.clearProactiveRenewal();
+
+      // 2. HTTP 502 -> falls back to GIS token flow and keeps blob
+      localStorageMock.removeItem(TOKEN_STORAGE_KEY);
+      const svc502 = new GoogleCalendarService();
+      svc502.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      fetchMock.mockResolvedValueOnce(
+        makeJsonResponse(502, { error: 'upstream_unreachable' }),
+      );
+      mockOauth2.initTokenClient.mockImplementationOnce(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            config.callback({
+              access_token: 'synthetic-gis-fallback-502',
+              expires_in: 3600,
+            });
+          },
+        }),
+      );
+
+      expect(await svc502.trySilentRefresh()).toBe(true);
+      expect(mockOauth2.initTokenClient).toHaveBeenCalledTimes(2);
+      expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBe(
+        'synthetic-blob-keep',
+      );
+      svc502.clearProactiveRenewal();
+
+      // 3. Timeout via AbortController -> falls back to GIS token flow and keeps blob
+      vi.useFakeTimers();
+      try {
+        localStorageMock.removeItem(TOKEN_STORAGE_KEY);
+        const svcTimeout = new GoogleCalendarService();
+        svcTimeout.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+        fetchMock.mockImplementationOnce(
+          (_url: string, init?: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => {
+                reject(new DOMException('Aborted', 'AbortError'));
+              });
+            }),
+        );
+        mockOauth2.initTokenClient.mockImplementationOnce(
+          (config: {
+            callback: (res: {
+              access_token: string;
+              expires_in: number;
+            }) => void;
+          }) => ({
+            requestAccessToken: () => {
+              config.callback({
+                access_token: 'synthetic-gis-fallback-timeout',
+                expires_in: 3600,
+              });
+            },
+          }),
+        );
+
+        const refreshPromise = svcTimeout.trySilentRefresh();
+        await vi.advanceTimersByTimeAsync(AUTH_REFRESH_TIMEOUT_MS);
+        expect(await refreshPromise).toBe(true);
+        expect(mockOauth2.initTokenClient).toHaveBeenCalledTimes(3);
+        expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBe(
+          'synthetic-blob-keep',
+        );
+        svcTimeout.clearProactiveRenewal();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('connects via initCodeClient + POST /api/exchange, stores token and refresh_blob, and does not invoke initTokenClient', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', `${AUTH_BASE_URL}/`);
+      localStorageMock.setItem(
+        'ready_for_tuesday_gcal_meta_v1',
+        JSON.stringify({
+          has_connected_before: false,
+          last_synced_at: null,
+          write_calendar_id: null,
+          account_email: 'teacher@example.com',
+          sync_tokens: {},
+          cached_events_by_calendar: {},
+          cached_ranges: {},
+        }),
+      );
+
+      let capturedConfig: {
+        client_id: string;
+        scope: string;
+        ux_mode: string;
+        login_hint?: string;
+      } | null = null;
+      mockOauth2.initCodeClient = vi.fn((config) => {
+        capturedConfig = config;
+        return {
+          requestCode: () => {
+            config.callback({ code: 'synthetic-auth-code-1' });
+          },
+        };
+      });
+
+      fetchMock.mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          access_token: 'synthetic-access-1',
+          expires_in: 3600,
+          scope: GCAL_SCOPES,
+          refresh_blob: 'synthetic-blob-saved',
+        }),
+      );
+
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      const state = await svc.connect();
+      expect(state.status).toBe('synced');
+      expect(state.error_message).toBeNull();
+      expect(mockOauth2.initCodeClient).toHaveBeenCalledTimes(1);
+      expect(mockOauth2.initTokenClient).not.toHaveBeenCalled();
+      expect(capturedConfig).toMatchObject({
+        client_id: '123456-test.apps.googleusercontent.com',
+        scope: GCAL_SCOPES,
+        ux_mode: 'popup',
+        login_hint: 'teacher@example.com',
+      });
+
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain(
+        'synthetic-access-1',
+      );
+      expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBe(
+        'synthetic-blob-saved',
+      );
+
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(calledUrl).toBe(`${AUTH_BASE_URL}/api/exchange`);
+      expect(calledInit.method).toBe('POST');
+      expect(calledInit.credentials).toBe('omit');
+      expect(calledInit.headers).toEqual({
+        'Content-Type': 'application/json',
+      });
+      expect(JSON.parse(calledInit.body as string)).toEqual({
+        code: 'synthetic-auth-code-1',
+      });
+
+      svc.clearProactiveRenewal();
+    });
+
+    it('shows Hebrew warning and saves only access token when /api/exchange returns has_refresh:false', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', AUTH_BASE_URL);
+      mockOauth2.initCodeClient = vi.fn((config) => ({
+        requestCode: () => {
+          config.callback({ code: 'synthetic-code-no-refresh' });
+        },
+      }));
+
+      fetchMock.mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          access_token: 'synthetic-hour-only-tok',
+          expires_in: 3600,
+          scope: GCAL_SCOPES,
+          has_refresh: false,
+        }),
+      );
+
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      const state = await svc.connect();
+      expect(state.status).toBe('synced');
+      expect(state.error_message).toBe(NO_REFRESH_TOKEN_WARNING);
+      expect(svc.isConnected()).toBe(true);
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain(
+        'synthetic-hour-only-tok',
+      );
+      expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBeNull();
+
+      svc.clearProactiveRenewal();
+    });
+
+    it('handles /api/exchange network/timeout failure with fallback message and switches next click to GIS token flow', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', AUTH_BASE_URL);
+      mockOauth2.initCodeClient = vi.fn((config) => ({
+        requestCode: () => {
+          config.callback({ code: 'synthetic-code-fail' });
+        },
+      }));
+
+      // First click: /api/exchange network error -> throws Hebrew unavailable message, does NOT open a second popup
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      await expect(svc.connect()).rejects.toThrow(AUTH_UNAVAILABLE_MESSAGE);
+      expect(mockOauth2.initCodeClient).toHaveBeenCalledTimes(1);
+      expect(mockOauth2.initTokenClient).not.toHaveBeenCalled();
+
+      // Next click within cooldown: uses GIS token flow directly
+      mockOauth2.initTokenClient.mockImplementationOnce(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            config.callback({
+              access_token: 'synthetic-next-click-tok',
+              expires_in: 3600,
+            });
+          },
+        }),
+      );
+
+      const fallbackState = await svc.connect();
+      expect(fallbackState.status).toBe('synced');
+      expect(mockOauth2.initCodeClient).toHaveBeenCalledTimes(1);
+      expect(mockOauth2.initTokenClient).toHaveBeenCalledTimes(1);
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain(
+        'synthetic-next-click-tok',
+      );
+      svc.clearProactiveRenewal();
+
+      // Also verify /api/exchange timeout aborts cleanly at ~10s
+      vi.useFakeTimers();
+      try {
+        const svcTimeout = new GoogleCalendarService();
+        svcTimeout.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+        fetchMock.mockImplementationOnce(
+          (_url: string, init?: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => {
+                reject(new DOMException('Aborted', 'AbortError'));
+              });
+            }),
+        );
+
+        const connectPromise = svcTimeout.connect();
+        const rejectionCheck = expect(connectPromise).rejects.toThrow(
+          AUTH_UNAVAILABLE_MESSAGE,
+        );
+        await vi.advanceTimersByTimeAsync(AUTH_EXCHANGE_TIMEOUT_MS);
+        await rejectionCheck;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps existing GIS token flow untouched when VITE_CALENDAR_AUTH_URL is unset or blank', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', '   ');
+      mockOauth2.initCodeClient = vi.fn();
+      mockOauth2.initTokenClient.mockImplementationOnce(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            config.callback({
+              access_token: 'synthetic-legacy-gis-tok',
+              expires_in: 3600,
+            });
+          },
+        }),
+      );
+
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      const state = await svc.connect();
+      expect(state.status).toBe('synced');
+      expect(mockOauth2.initCodeClient).not.toHaveBeenCalled();
+      expect(mockOauth2.initTokenClient).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      svc.clearProactiveRenewal();
+    });
+
+    it('sends best-effort POST /api/revoke without credentials and clears blob, token, and metadata on disconnect', async () => {
+      vi.stubEnv('VITE_CALENDAR_AUTH_URL', AUTH_BASE_URL);
+      localStorageMock.setItem(REFRESH_BLOB_STORAGE_KEY, 'synthetic-blob-rev');
+      localStorageMock.setItem(
+        TOKEN_STORAGE_KEY,
+        JSON.stringify({
+          accessToken: 'synthetic-tok-rev',
+          expiresAtMs: Date.now() + 3600_000,
+        }),
+      );
+
+      fetchMock.mockRejectedValueOnce(new Error('network down'));
+
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      expect(() => svc.disconnect()).not.toThrow();
+
+      expect(localStorageMock.getItem(REFRESH_BLOB_STORAGE_KEY)).toBeNull();
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+      expect(svc.isConnected()).toBe(false);
+      expect(svc.getSyncState().status).toBe('disconnected');
+      expect(mockOauth2.revoke).toHaveBeenCalledWith('synthetic-tok-rev');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(calledUrl).toBe(`${AUTH_BASE_URL}/api/revoke`);
+      expect(calledInit.method).toBe('POST');
+      expect(calledInit.credentials).toBe('omit');
+      expect(calledInit.headers).toEqual({
+        'Content-Type': 'application/json',
+      });
+      expect(JSON.parse(calledInit.body as string)).toEqual({
+        refresh_blob: 'synthetic-blob-rev',
+      });
+    });
+
+    it('renews silently on cold start when access token expired and blob exists without disconnected/needs_reconnect flash, and renews proactively in background', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.stubEnv('VITE_CALENDAR_AUTH_URL', AUTH_BASE_URL);
+        localStorageMock.setItem(REFRESH_BLOB_STORAGE_KEY, 'synthetic-blob-cold');
+        localStorageMock.setItem(
+          'ready_for_tuesday_gcal_meta_v1',
+          JSON.stringify({
+            has_connected_before: true,
+            last_synced_at: '2026-12-20T08:00:00.000Z',
+            write_calendar_id: 'sprint-cal',
+            account_email: 'teacher@example.com',
+            sync_tokens: {},
+            cached_events_by_calendar: {},
+            cached_ranges: {
+              '2026-12-20..2026-12-21|primary': {
+                fetched_at: '2026-12-20T08:00:00.000Z',
+                events: [
+                  {
+                    id: 'gcal:primary:cached-1',
+                    source: 'google_external',
+                    title: 'אירוע מטמון',
+                    start: '2026-12-20T09:00:00Z',
+                    end: '2026-12-20T10:00:00Z',
+                    calendar_id: 'primary',
+                    is_locked: true,
+                  },
+                ],
+              },
+            },
+          }),
+        );
+
+        const svc = new GoogleCalendarService();
+        svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+        // Cold start shows cached synced state immediately without disconnected/needs_reconnect flash
+        const observedStatuses: string[] = [svc.getSyncState().status];
+        expect(svc.getSyncState().status).toBe('synced');
+        expect(svc.getSyncState().is_using_cache).toBe(true);
+        svc.subscribeSyncState((s) => observedStatuses.push(s.status));
+
+        // 1st fetch: POST /api/refresh; 2nd fetch: Google Calendar events API
+        fetchMock
+          .mockResolvedValueOnce(
+            makeJsonResponse(200, {
+              access_token: 'synthetic-cold-renewed-1',
+              expires_in: 3600,
+              scope: GCAL_SCOPES,
+            }),
+          )
+          .mockResolvedValueOnce(
+            makeJsonResponse(200, {
+              items: [
+                {
+                  id: 'fresh-1',
+                  status: 'confirmed',
+                  summary: 'שיעור רענן',
+                  start: { dateTime: '2026-12-20T10:00:00Z' },
+                  end: { dateTime: '2026-12-20T11:00:00Z' },
+                },
+              ],
+            }),
+          );
+
+        const events = await svc.fetchEvents(
+          '2026-12-20T00:00:00Z',
+          '2026-12-21T00:00:00Z',
+          ['primary'],
+        );
+        expect(events).toHaveLength(1);
+        expect(events[0]?.title).toBe('שיעור רענן');
+        expect(observedStatuses).not.toContain('disconnected');
+        expect(observedStatuses).not.toContain('needs_reconnect');
+        expect(mockOauth2.initTokenClient).not.toHaveBeenCalled();
+
+        // Background proactive renewal at 55m succeeds via /api/refresh even if tab is hidden
+        vi.stubGlobal('document', { visibilityState: 'hidden' });
+        fetchMock.mockResolvedValueOnce(
+          makeJsonResponse(200, {
+            access_token: 'synthetic-bg-renewed-2',
+            expires_in: 3600,
+            scope: GCAL_SCOPES,
+          }),
+        );
+
+        await vi.advanceTimersByTimeAsync(3600 * 1000 - PROACTIVE_RENEW_LEAD_MS);
+        expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain(
+          'synthetic-bg-renewed-2',
+        );
+        expect(mockOauth2.initTokenClient).not.toHaveBeenCalled();
+
+        svc.clearProactiveRenewal();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

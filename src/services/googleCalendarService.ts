@@ -32,9 +32,17 @@ export const SYNC_META_STORAGE_KEY = 'ready_for_tuesday_gcal_meta_v1';
 export const TOKEN_STORAGE_KEY = 'ready_for_tuesday_gcal_token_v2';
 export const LEGACY_TOKEN_SESSION_KEY = 'ready_for_tuesday_gcal_token_v1';
 export const CLIENT_ID_STORAGE_KEY = 'ready_for_tuesday_gcal_client_id_v1';
+export const REFRESH_BLOB_STORAGE_KEY = 'ready_for_tuesday_gcal_refresh_v1';
+
+export const NO_REFRESH_TOKEN_WARNING =
+  'החיבור פעיל לשעה בלבד. כדי שיישאר מחובר: בטל את ההרשאה של האפליקציה ב-myaccount.google.com/permissions ואז התחבר שוב';
+export const AUTH_UNAVAILABLE_MESSAGE = 'הפונקציה לא זמינה, נסה שוב';
 
 const MAX_CACHED_RANGES = 8;
 const SILENT_REFRESH_TIMEOUT_MS = 5_000;
+export const AUTH_EXCHANGE_TIMEOUT_MS = 10_000;
+export const AUTH_REFRESH_TIMEOUT_MS = 8_000;
+export const AUTH_FALLBACK_COOLDOWN_MS = 5 * 60_000;
 export const PROACTIVE_RENEW_LEAD_MS = 5 * 60_000;
 export const RENEW_WINDOW_MS = 10 * 60_000;
 export const RENEW_THROTTLE_MS = 60_000;
@@ -104,6 +112,17 @@ interface GisTokenClient {
   }) => void;
 }
 
+interface GisCodeResponse {
+  code?: string;
+  scope?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisCodeClient {
+  requestCode: () => void;
+}
+
 interface GoogleAccountsOAuth2 {
   initTokenClient: (config: {
     client_id: string;
@@ -112,8 +131,42 @@ interface GoogleAccountsOAuth2 {
     callback: (response: GisTokenResponse) => void;
     error_callback?: (error: GisErrorResponse) => void;
   }) => GisTokenClient;
+  initCodeClient?: (config: {
+    client_id: string;
+    scope: string;
+    ux_mode: 'popup';
+    login_hint?: string;
+    select_account?: boolean;
+    callback: (response: GisCodeResponse) => void;
+    error_callback?: (error: GisErrorResponse) => void;
+  }) => GisCodeClient;
   revoke: (token: string, done?: () => void) => void;
 }
+
+interface AuthExchangeResponse {
+  access_token?: string;
+  expires_in?: number;
+  scope?: string;
+  has_refresh?: boolean;
+  refresh_blob?: string;
+}
+
+interface AuthRefreshResponse {
+  access_token?: string;
+  expires_in?: number;
+  scope?: string;
+  refresh_blob?: string;
+}
+
+type AuthHttpResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; kind: 'unavailable' }
+  | {
+      ok: false;
+      kind: 'client_error';
+      status: number;
+      errorCode: string | null;
+    };
 
 interface GoogleGlobal {
   accounts?: {
@@ -197,6 +250,41 @@ class GoogleApiError extends Error {
 
 function getEnvGoogleClientId(): string {
   return (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
+}
+
+function getEnvCalendarAuthUrl(): string {
+  return ((import.meta.env.VITE_CALENDAR_AUTH_URL as string | undefined) ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+function loadRefreshBlob(): string | null {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
+  try {
+    const raw = (
+      window.localStorage.getItem(REFRESH_BLOB_STORAGE_KEY) ?? ''
+    ).trim();
+    return raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistRefreshBlob(blob: string | null): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    if (!blob || !blob.trim()) {
+      window.localStorage.removeItem(REFRESH_BLOB_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(REFRESH_BLOB_STORAGE_KEY, blob.trim());
+    }
+  } catch {
+    // Non-fatal localStorage failure
+  }
 }
 
 function loadCustomClientId(): string {
@@ -436,11 +524,14 @@ function pruneCachedRanges(
 
 export class GoogleCalendarService implements CalendarProvider {
   private token: StoredToken | null = loadStoredToken();
+  private refreshBlob: string | null = loadRefreshBlob();
   private meta: SyncMetadata = loadSyncMetadata();
   private gisLoadPromise: Promise<void> | null = null;
   private silentRefreshPromise: Promise<boolean> | null = null;
   private proactiveRenewTimerId: ReturnType<typeof setTimeout> | null = null;
   private lastRenewAttemptMs: number | null = null;
+  private authFallbackUntilMs: number | null = null;
+  private connectNotice: string | null = null;
   private syncStateListeners = new Set<(state: CalendarSyncState) => void>();
   private syncState: CalendarSyncState;
 
@@ -473,7 +564,7 @@ export class GoogleCalendarService implements CalendarProvider {
         status: 'synced',
         last_synced_at: this.meta.last_synced_at,
         sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
-        error_message: null,
+        error_message: this.connectNotice,
         is_using_cache: false,
       };
     }
@@ -499,7 +590,9 @@ export class GoogleCalendarService implements CalendarProvider {
   reloadFromStorage(): void {
     this.clearProactiveRenewal();
     this.token = loadStoredToken();
+    this.refreshBlob = loadRefreshBlob();
     this.meta = loadSyncMetadata();
+    this.connectNotice = null;
     this.setSyncState(this.computeInitialSyncState());
     if (this.token && this.isConfigured()) {
       this.scheduleProactiveRenewal();
@@ -508,6 +601,36 @@ export class GoogleCalendarService implements CalendarProvider {
 
   getClientId(): string {
     return loadCustomClientId() || getEnvGoogleClientId();
+  }
+
+  getCalendarAuthUrl(): string {
+    return getEnvCalendarAuthUrl();
+  }
+
+  private getRefreshBlob(): string | null {
+    if (this.refreshBlob) {
+      return this.refreshBlob;
+    }
+    const fromStorage = loadRefreshBlob();
+    if (fromStorage) {
+      this.refreshBlob = fromStorage;
+    }
+    return this.refreshBlob;
+  }
+
+  private canUseServerRefresh(): boolean {
+    return Boolean(this.getCalendarAuthUrl() && this.getRefreshBlob());
+  }
+
+  private isAuthFallbackActive(nowMs: number = Date.now()): boolean {
+    if (this.authFallbackUntilMs === null) {
+      return false;
+    }
+    if (nowMs >= this.authFallbackUntilMs) {
+      this.authFallbackUntilMs = null;
+      return false;
+    }
+    return true;
   }
 
   getClientIdSource(): 'custom' | 'env' | 'none' {
@@ -569,7 +692,11 @@ export class GoogleCalendarService implements CalendarProvider {
   }
 
   wasPreviouslyConnected(): boolean {
-    return Boolean(this.meta.has_connected_before || this.meta.last_synced_at);
+    return Boolean(
+      this.meta.has_connected_before ||
+        this.meta.last_synced_at ||
+        this.getRefreshBlob(),
+    );
   }
 
   hasCachedEvents(): boolean {
@@ -748,7 +875,11 @@ export class GoogleCalendarService implements CalendarProvider {
     }
     this.proactiveRenewTimerId = setTimeout(() => {
       this.proactiveRenewTimerId = null;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (
+        !this.canUseServerRefresh() &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
         return;
       }
       void this.renewTokenIfNeeded();
@@ -759,7 +890,11 @@ export class GoogleCalendarService implements CalendarProvider {
     if (!this.wasPreviouslyConnected() || !this.isConfigured() || isBrowserOffline()) {
       return false;
     }
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    if (
+      !this.canUseServerRefresh() &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'hidden'
+    ) {
       return false;
     }
     const expiresAtMs = this.token ? this.token.expiresAtMs : null;
@@ -770,7 +905,9 @@ export class GoogleCalendarService implements CalendarProvider {
   }
 
   /**
-   * Attempts a silent OAuth token refresh (`prompt: ''`) without user interaction.
+   * Attempts a silent OAuth token refresh without user interaction.
+   * When VITE_CALENDAR_AUTH_URL and a stored refresh_blob exist, refreshes via POST /api/refresh first,
+   * falling back to GIS token flow (`prompt: ''`) only on transient errors (network/timeout/5xx/502).
    * Returns `true` if a fresh token was obtained, otherwise sets `needs_reconnect`
    * (when previously connected and online) and returns `false` without throwing.
    */
@@ -783,7 +920,11 @@ export class GoogleCalendarService implements CalendarProvider {
       return true;
     }
     const clientId = this.getClientId();
-    if (!clientId) {
+    const authBaseUrl = this.getCalendarAuthUrl();
+    const storedBlob = this.getRefreshBlob();
+    const canUseServerRefresh = Boolean(authBaseUrl && storedBlob);
+
+    if (!clientId && !canUseServerRefresh) {
       return false;
     }
     if (isBrowserOffline()) {
@@ -808,6 +949,82 @@ export class GoogleCalendarService implements CalendarProvider {
 
     this.silentRefreshPromise = (async (): Promise<boolean> => {
       try {
+        if (canUseServerRefresh && storedBlob) {
+          const serverResult = await this.postAuthJson<AuthRefreshResponse>(
+            `${authBaseUrl}/api/refresh`,
+            { refresh_blob: storedBlob },
+            AUTH_REFRESH_TIMEOUT_MS,
+          );
+
+          if (serverResult.ok) {
+            const accessToken =
+              typeof serverResult.data.access_token === 'string' &&
+              serverResult.data.access_token.length > 0
+                ? serverResult.data.access_token
+                : null;
+            const expiresIn =
+              typeof serverResult.data.expires_in === 'number' &&
+              Number.isFinite(serverResult.data.expires_in) &&
+              serverResult.data.expires_in > 0
+                ? serverResult.data.expires_in
+                : null;
+
+            if (accessToken && expiresIn !== null) {
+              this.token = {
+                accessToken,
+                expiresAtMs: Date.now() + expiresIn * 1000,
+              };
+              persistStoredToken(this.token);
+
+              if (
+                typeof serverResult.data.refresh_blob === 'string' &&
+                serverResult.data.refresh_blob.trim().length > 0
+              ) {
+                this.refreshBlob = serverResult.data.refresh_blob.trim();
+                persistRefreshBlob(this.refreshBlob);
+              }
+
+              this.meta.has_connected_before = true;
+              saveSyncMetadata(this.meta);
+              this.authFallbackUntilMs = null;
+              this.connectNotice = null;
+              this.scheduleProactiveRenewal();
+
+              this.setSyncState({
+                status: 'synced',
+                last_synced_at: this.meta.last_synced_at,
+                sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+                error_message: null,
+                is_using_cache: false,
+              });
+              return true;
+            }
+          } else if (
+            serverResult.kind === 'client_error' &&
+            serverResult.status === 400 &&
+            (serverResult.errorCode === 'invalid_grant' ||
+              serverResult.errorCode === 'invalid_blob')
+          ) {
+            this.refreshBlob = null;
+            persistRefreshBlob(null);
+            if (!this.token || this.token.expiresAtMs <= Date.now() + 10_000) {
+              this.token = null;
+              persistStoredToken(null);
+              this.clearProactiveRenewal();
+            }
+            this.markNeedsReconnect();
+            return false;
+          }
+          // Network error / timeout / 5xx / 502: preserve refresh_blob and fall back to GIS token flow.
+        }
+
+        if (!clientId) {
+          if (this.wasPreviouslyConnected()) {
+            this.markNeedsReconnect();
+          }
+          return false;
+        }
+
         if (!window.google?.accounts?.oauth2) {
           await this.loadGisScript();
         }
@@ -895,7 +1112,7 @@ export class GoogleCalendarService implements CalendarProvider {
           status: 'synced',
           last_synced_at: this.meta.last_synced_at,
           sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
-          error_message: null,
+          error_message: this.connectNotice,
           is_using_cache: false,
         });
         return true;
@@ -912,10 +1129,93 @@ export class GoogleCalendarService implements CalendarProvider {
     return this.silentRefreshPromise;
   }
 
+  private mapGisPopupError(err: GisErrorResponse): Error {
+    if (err.type === 'popup_failed_to_open') {
+      return new Error(
+        'הדפדפן חסם את חלון ההתחברות של Google. יש לאפשר חלונות קופצים לאתר זה ולנסות שוב.',
+      );
+    }
+    if (err.type === 'popup_closed') {
+      return new Error('חלון ההתחברות של Google נסגר לפני השלמת האישור.');
+    }
+    return new Error(
+      'התחברות Google נכשלה. ודא שכתובת האתר מוגדרת תחת Authorized JavaScript origins ב-Google Cloud.',
+    );
+  }
+
+  private async postAuthJson<T>(
+    url: string,
+    payload: Record<string, unknown>,
+    timeoutMs: number,
+  ): Promise<AuthHttpResult<T>> {
+    if (typeof fetch !== 'function') {
+      return { ok: false, kind: 'unavailable' };
+    }
+    const controller =
+      typeof AbortController === 'function' ? new AbortController() : null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    if (controller && timeoutMs > 0) {
+      timerId = setTimeout(() => {
+        controller.abort();
+      }, timeoutMs);
+    }
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        credentials: 'omit',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+
+      if (response.status >= 500) {
+        return { ok: false, kind: 'unavailable' };
+      }
+
+      let parsed: unknown = null;
+      try {
+        parsed = await response.json();
+      } catch {
+        parsed = null;
+      }
+
+      if (!response.ok) {
+        const errorCode =
+          parsed &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed) &&
+          typeof (parsed as Record<string, unknown>).error === 'string'
+            ? ((parsed as Record<string, unknown>).error as string)
+            : null;
+        return {
+          ok: false,
+          kind: 'client_error',
+          status: response.status,
+          errorCode,
+        };
+      }
+
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ok: false, kind: 'unavailable' };
+      }
+
+      return { ok: true, data: parsed as T };
+    } catch {
+      return { ok: false, kind: 'unavailable' };
+    } finally {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
+    }
+  }
+
   /**
    * Interactive connect / reconnect. When GIS is already loaded (preloaded on init),
-   * `requestAccessToken` runs synchronously inside the user's click gesture so popups
-   * are never blocked.
+   * `requestCode` or `requestAccessToken` runs synchronously inside the user's click gesture
+   * so popups are never blocked.
    */
   async connect(options?: { prompt?: '' | 'consent' }): Promise<CalendarSyncState> {
     const clientId = this.getClientId();
@@ -947,6 +1247,165 @@ export class GoogleCalendarService implements CalendarProvider {
       throw new Error('לא ניתן היה לטעון את רכיב ההזדהות של Google.');
     }
 
+    const authBaseUrl = this.getCalendarAuthUrl();
+    if (
+      authBaseUrl &&
+      typeof oauth2.initCodeClient === 'function' &&
+      !this.isAuthFallbackActive()
+    ) {
+      return this.connectWithAuthCode(oauth2, clientId, authBaseUrl);
+    }
+
+    return this.connectWithTokenClient(oauth2, clientId, options);
+  }
+
+  private async connectWithAuthCode(
+    oauth2: GoogleAccountsOAuth2,
+    clientId: string,
+    authBaseUrl: string,
+  ): Promise<CalendarSyncState> {
+    const loginHint = this.meta.account_email ?? undefined;
+
+    const code = await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const settleResolve = (val: string) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+      const settleReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      };
+
+      const codeClient = oauth2.initCodeClient!({
+        client_id: clientId,
+        scope: GCAL_SCOPES,
+        ux_mode: 'popup',
+        ...(loginHint ? { login_hint: loginHint } : {}),
+        callback: (response) => {
+          if (response.error || !response.code) {
+            if (this.wasPreviouslyConnected()) {
+              this.markNeedsReconnect();
+            }
+            settleReject(
+              new Error('ההתחברות ל-Google Calendar בוטלה או נדחתה.'),
+            );
+            return;
+          }
+          settleResolve(response.code);
+        },
+        error_callback: (err) => {
+          if (this.wasPreviouslyConnected()) {
+            this.markNeedsReconnect();
+          }
+          settleReject(this.mapGisPopupError(err));
+        },
+      });
+      codeClient.requestCode();
+    });
+
+    const exchangeResult = await this.postAuthJson<AuthExchangeResponse>(
+      `${authBaseUrl}/api/exchange`,
+      { code },
+      AUTH_EXCHANGE_TIMEOUT_MS,
+    );
+
+    if (!exchangeResult.ok) {
+      if (exchangeResult.kind === 'unavailable') {
+        this.authFallbackUntilMs = Date.now() + AUTH_FALLBACK_COOLDOWN_MS;
+        this.setSyncState({
+          status: this.wasPreviouslyConnected()
+            ? 'needs_reconnect'
+            : 'disconnected',
+          last_synced_at: this.meta.last_synced_at,
+          sync_token: null,
+          error_message: AUTH_UNAVAILABLE_MESSAGE,
+          is_using_cache: this.wasPreviouslyConnected()
+            ? this.hasCachedEvents() || Boolean(this.meta.last_synced_at)
+            : false,
+        });
+        throw new Error(AUTH_UNAVAILABLE_MESSAGE);
+      }
+
+      if (this.wasPreviouslyConnected()) {
+        this.markNeedsReconnect();
+      }
+      throw new Error('ההתחברות ל-Google Calendar נכשלה. נסה להתחבר שוב.');
+    }
+
+    const accessToken =
+      typeof exchangeResult.data.access_token === 'string' &&
+      exchangeResult.data.access_token.length > 0
+        ? exchangeResult.data.access_token
+        : null;
+    const expiresIn =
+      typeof exchangeResult.data.expires_in === 'number' &&
+      Number.isFinite(exchangeResult.data.expires_in) &&
+      exchangeResult.data.expires_in > 0
+        ? exchangeResult.data.expires_in
+        : null;
+
+    if (!accessToken || expiresIn === null) {
+      this.authFallbackUntilMs = Date.now() + AUTH_FALLBACK_COOLDOWN_MS;
+      this.setSyncState({
+        status: this.wasPreviouslyConnected()
+          ? 'needs_reconnect'
+          : 'disconnected',
+        last_synced_at: this.meta.last_synced_at,
+        sync_token: null,
+        error_message: AUTH_UNAVAILABLE_MESSAGE,
+        is_using_cache: this.wasPreviouslyConnected()
+          ? this.hasCachedEvents() || Boolean(this.meta.last_synced_at)
+          : false,
+      });
+      throw new Error(AUTH_UNAVAILABLE_MESSAGE);
+    }
+
+    const rawBlob =
+      exchangeResult.data.has_refresh !== false &&
+      typeof exchangeResult.data.refresh_blob === 'string' &&
+      exchangeResult.data.refresh_blob.trim().length > 0
+        ? exchangeResult.data.refresh_blob.trim()
+        : null;
+
+    if (rawBlob) {
+      this.refreshBlob = rawBlob;
+      persistRefreshBlob(rawBlob);
+      this.connectNotice = null;
+    } else {
+      this.refreshBlob = null;
+      persistRefreshBlob(null);
+      this.connectNotice = NO_REFRESH_TOKEN_WARNING;
+    }
+
+    this.token = {
+      accessToken,
+      expiresAtMs: Date.now() + expiresIn * 1000,
+    };
+    this.lastRenewAttemptMs = null;
+    this.authFallbackUntilMs = null;
+    persistStoredToken(this.token);
+    this.meta.has_connected_before = true;
+    saveSyncMetadata(this.meta);
+    this.scheduleProactiveRenewal();
+
+    this.setSyncState({
+      status: 'synced',
+      last_synced_at: this.meta.last_synced_at,
+      sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+      error_message: this.connectNotice,
+      is_using_cache: false,
+    });
+    return this.getSyncState();
+  }
+
+  private async connectWithTokenClient(
+    oauth2: GoogleAccountsOAuth2,
+    clientId: string,
+    options?: { prompt?: '' | 'consent' },
+  ): Promise<CalendarSyncState> {
     const promptValue =
       options?.prompt !== undefined
         ? options.prompt
@@ -994,34 +1453,10 @@ export class GoogleCalendarService implements CalendarProvider {
           });
         },
         error_callback: (err) => {
-          if (err.type === 'popup_failed_to_open') {
-            if (this.wasPreviouslyConnected()) {
-              this.markNeedsReconnect();
-            }
-            settleReject(
-              new Error(
-                'הדפדפן חסם את חלון ההתחברות של Google. יש לאפשר חלונות קופצים לאתר זה ולנסות שוב.',
-              ),
-            );
-            return;
-          }
-          if (err.type === 'popup_closed') {
-            if (this.wasPreviouslyConnected()) {
-              this.markNeedsReconnect();
-            }
-            settleReject(
-              new Error('חלון ההתחברות של Google נסגר לפני השלמת האישור.'),
-            );
-            return;
-          }
           if (this.wasPreviouslyConnected()) {
             this.markNeedsReconnect();
           }
-          settleReject(
-            new Error(
-              'התחברות Google נכשלה. ודא שכתובת האתר מוגדרת תחת Authorized JavaScript origins ב-Google Cloud.',
-            ),
-          );
+          settleReject(this.mapGisPopupError(err));
         },
       });
       tokenClient.requestAccessToken({
@@ -1030,6 +1465,7 @@ export class GoogleCalendarService implements CalendarProvider {
       });
     });
 
+    this.connectNotice = null;
     this.token = {
       accessToken: accessToken.accessToken,
       expiresAtMs: Date.now() + accessToken.expiresIn * 1000,
@@ -1057,6 +1493,31 @@ export class GoogleCalendarService implements CalendarProvider {
   disconnect(): void {
     this.clearProactiveRenewal();
     this.lastRenewAttemptMs = null;
+    this.authFallbackUntilMs = null;
+    this.connectNotice = null;
+
+    const blobToRevoke = this.getRefreshBlob();
+    const authBaseUrl = this.getCalendarAuthUrl();
+    if (blobToRevoke && authBaseUrl && typeof fetch === 'function') {
+      try {
+        void fetch(`${authBaseUrl}/api/revoke`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ refresh_blob: blobToRevoke }),
+          credentials: 'omit',
+        }).catch(() => {
+          // Best-effort revoke — ignore async failures
+        });
+      } catch {
+        // Best-effort revoke — ignore synchronous failures
+      }
+    }
+
+    this.refreshBlob = null;
+    persistRefreshBlob(null);
+
     if (this.token) {
       const tokenToRevoke = this.token.accessToken;
       try {
@@ -1231,7 +1692,7 @@ export class GoogleCalendarService implements CalendarProvider {
     this.setSyncState({
       ...this.syncState,
       status: 'syncing',
-      error_message: null,
+      error_message: this.connectNotice,
     });
 
     try {
@@ -1278,7 +1739,7 @@ export class GoogleCalendarService implements CalendarProvider {
         status: 'synced',
         last_synced_at: nowIso,
         sync_token: null,
-        error_message: null,
+        error_message: this.connectNotice,
         is_using_cache: false,
       });
 
@@ -1551,6 +2012,7 @@ export class GoogleCalendarService implements CalendarProvider {
   }
 
   private markNeedsReconnect(): void {
+    this.connectNotice = null;
     this.setSyncState({
       status: 'needs_reconnect',
       last_synced_at: this.meta.last_synced_at,

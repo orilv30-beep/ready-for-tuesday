@@ -71,6 +71,7 @@ cp .env.example .env
 1. ב-Google Cloud Console, הפעל את **Google Calendar API** וצור **OAuth 2.0 Client ID** מסוג Web Application (עם הרשאת המקור המקומי שלך ב-Authorized JavaScript origins).
 2. הגדר ב-`.env`:
    - `VITE_GOOGLE_CLIENT_ID` — מזהה הלקוח (Client ID).
+   - `VITE_CALENDAR_AUTH_URL` (אופציונלי) — כתובת בסיס ללא `/` בסוף של פונקציית `calendar-auth` ב-Vercel לחיבור עמיד וחידוש טוקנים שקט מעבר לשעה (כשריק, האפליקציה פועלת ב-GIS token client כרגיל).
 3. האפליקציה מבקשת את ההרשאות `calendar.events` ו-`calendar.calendarlist.readonly`, קוראת אירועים מהיומנים שנבחרו באמצעות `syncToken` (כולל fallback לסנכרון מלא בקוד `410`), ויוצרת יומן משנה ייעודי בשם `"מוכן לשלישי – ספרינט"` עבור בלוקי העבודה המתוזמנים.
 
 ---

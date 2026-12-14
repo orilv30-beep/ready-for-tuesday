@@ -1324,7 +1324,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       setCalendarSync((prev) => ({
         ...prev,
         status: 'syncing',
-        error_message: null,
+        error_message: prev.status === 'error' ? null : prev.error_message,
       }));
 
       try {
@@ -1453,6 +1453,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
       }));
       await Promise.all([refreshUserCalendars(), syncGoogleCalendar()]);
+      if (nextState.error_message) {
+        setActionError(nextState.error_message);
+      }
     } catch (error) {
       setCalendarSync(googleCalendarService.getSyncState());
       const message =
@@ -1479,6 +1482,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
       }));
       await Promise.all([refreshUserCalendars(), syncGoogleCalendar()]);
+      if (nextState.error_message) {
+        setActionError(nextState.error_message);
+      }
     } catch (error) {
       setCalendarSync(googleCalendarService.getSyncState());
       const message =
@@ -1773,6 +1779,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     setObligationOverrideActive(false);
     try {
       await repoRef.current.resetAll();
+      googleCalendarService.disconnect();
+      setCalendarSync(googleCalendarService.getSyncState());
+      setUserCalendars([]);
       const empty = createEmptySnapshot();
       snapshotRef.current = empty;
       setAsyncState({ status: 'success', data: empty, error: null });

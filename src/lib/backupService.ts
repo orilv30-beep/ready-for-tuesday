@@ -3,6 +3,7 @@ import {
   CLIENT_ID_STORAGE_KEY,
   isValidGoogleClientId,
   LEGACY_TOKEN_SESSION_KEY,
+  REFRESH_BLOB_STORAGE_KEY,
   SYNC_META_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
 } from '../services/googleCalendarService';
@@ -18,6 +19,8 @@ const SENSITIVE_TOKEN_KEYS = new Set([
   'access_token',
   'refreshToken',
   'refresh_token',
+  'refreshBlob',
+  'refresh_blob',
   'idToken',
   'id_token',
   'token',
@@ -25,6 +28,7 @@ const SENSITIVE_TOKEN_KEYS = new Set([
   'expiresAtMs',
   TOKEN_STORAGE_KEY,
   LEGACY_TOKEN_SESSION_KEY,
+  REFRESH_BLOB_STORAGE_KEY,
 ]);
 
 export interface BackupExtras {

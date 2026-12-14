@@ -12,6 +12,7 @@ import {
 import { createExampleSprintSnapshot } from '../lib/seedData';
 import {
   CLIENT_ID_STORAGE_KEY,
+  REFRESH_BLOB_STORAGE_KEY,
   SYNC_META_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
 } from '../services/googleCalendarService';
@@ -101,14 +102,23 @@ describe('backupService', () => {
       }),
     );
     storage.setItem(
+      REFRESH_BLOB_STORAGE_KEY,
+      'synthetic-encrypted-refresh-blob-do-not-export',
+    );
+    storage.setItem(
       SYNC_META_STORAGE_KEY,
       JSON.stringify({
         has_connected_before: true,
         last_synced_at: '2026-12-20T09:00:00.000Z',
         accessToken: 'ya29.SECRET_DO_NOT_EXPORT',
         access_token: 'ya29.SECRET_2',
+        refresh_blob: 'synthetic-meta-refresh-blob-secret',
         [TOKEN_STORAGE_KEY]: 'ya29.NESTED_KEY_SECRET',
-        nested: { refreshToken: 'secret-refresh' },
+        [REFRESH_BLOB_STORAGE_KEY]: 'synthetic-nested-key-refresh-blob',
+        nested: {
+          refreshToken: 'secret-refresh',
+          refreshBlob: 'synthetic-camel-refresh-blob',
+        },
       }),
     );
 
@@ -122,15 +132,27 @@ describe('backupService', () => {
     expect(serialized).not.toContain('ya29.NESTED_KEY_SECRET');
     expect(serialized).not.toContain('secret-refresh');
     expect(serialized).not.toContain(TOKEN_STORAGE_KEY);
+    expect(serialized).not.toContain('synthetic-encrypted-refresh-blob-do-not-export');
+    expect(serialized).not.toContain('synthetic-meta-refresh-blob-secret');
+    expect(serialized).not.toContain('synthetic-nested-key-refresh-blob');
+    expect(serialized).not.toContain('synthetic-camel-refresh-blob');
+    expect(serialized).not.toContain(REFRESH_BLOB_STORAGE_KEY);
 
-    // Applying extras to a clean storage preserves client ID and safe metadata only
+    // Applying extras to a clean storage preserves client ID, safe metadata, and leaves existing refresh blob untouched
     const targetStorage = createMemoryStorage();
+    targetStorage.setItem(
+      REFRESH_BLOB_STORAGE_KEY,
+      'synthetic-existing-target-blob',
+    );
     applyBackupExtrasToStorage(payload.extras, targetStorage);
     expect(targetStorage.getItem(CLIENT_ID_STORAGE_KEY)).toBe(
       '999888-safe.apps.googleusercontent.com',
     );
     expect(targetStorage.getItem(SYNC_META_STORAGE_KEY)).not.toContain(
       'accessToken',
+    );
+    expect(targetStorage.getItem(REFRESH_BLOB_STORAGE_KEY)).toBe(
+      'synthetic-existing-target-blob',
     );
   });
 

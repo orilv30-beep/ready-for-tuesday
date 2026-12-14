@@ -70,8 +70,8 @@ export function MidweekDayScheduleCard({
   return (
     <Card variant="default" padding="md" className="space-y-4 text-start">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2D6C5] pb-3">
-        <div>
-          <h3 className="text-sm sm:text-base font-bold text-[#2E241C]">
+        <div className="min-w-0">
+          <h3 className="text-sm sm:text-base font-bold text-[#2E241C] break-words">
             {formatHebrewFullDate(dayPlan.date_iso)}
           </h3>
           <p className="text-xs text-[#8C7D70]">
@@ -127,7 +127,7 @@ export function MidweekDayScheduleCard({
                         <HatBadge hat={task.hat} tier={task.tier} />
                         {task.is_sample && <SampleBadge />}
                       </div>
-                      <p className="text-sm font-bold text-[#2E241C] leading-snug">
+                      <p className="text-sm font-bold text-[#2E241C] leading-snug break-words">
                         {task.title}
                       </p>
                       <p className="text-xs text-[#5E5045]">
@@ -196,7 +196,7 @@ export function MidweekDayScheduleCard({
               >
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 leading-snug">
                   <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="font-medium text-[#2E241C]">{ev.title}</span>
+                  <span className="font-medium text-[#2E241C] min-w-0 break-words">{ev.title}</span>
                   <span
                     dir="ltr"
                     className="tabular-nums text-[#6E6862] whitespace-nowrap"
@@ -238,7 +238,7 @@ export function MidweekDayScheduleCard({
           {showManualForm && (
             <form
               onSubmit={handleManualSubmit}
-              className="mt-2 space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5"
+              className="mt-2 space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2 sm:p-2.5"
             >
               {manualError && (
                 <p
@@ -254,9 +254,9 @@ export function MidweekDayScheduleCard({
                 onChange={(e) => setBlockTitle(e.target.value)}
                 placeholder="למשל: שיעור כיתה י׳ / ישיבה..."
                 aria-label="כותרת החסימה"
-                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
               />
-              <div className="grid grid-cols-2 gap-2 items-end">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 items-end">
                 <label className="block space-y-1 min-w-0">
                   <span className="block text-xs font-medium text-[#5E5045]">
                     משעה
@@ -294,7 +294,7 @@ export function MidweekDayScheduleCard({
 
       <div className="flex items-center gap-2 rounded-xl border border-[#DFCDBA] bg-[#FAF5EC] px-3 py-2.5 text-xs text-[#5E5045]">
         <Moon className="h-4 w-4 text-[#6B4423] shrink-0" aria-hidden="true" />
-        <span>
+        <span className="min-w-0 flex-1 break-words">
           החל מ-
           <span dir="ltr" className="tabular-nums font-bold text-[#2E241C]">
             {dayPlan.window_end}

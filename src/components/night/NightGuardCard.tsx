@@ -67,7 +67,7 @@ export function NightGuardCard({
       className="space-y-3.5 text-start"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 sm:flex-1">
           <div
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
               isUrgentPhase
@@ -81,7 +81,7 @@ export function NightGuardCard({
               <Moon className="h-4.5 w-4.5" aria-hidden="true" />
             )}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="text-sm sm:text-base font-bold text-[#2E241C]">
                 שומר לילה
@@ -126,9 +126,9 @@ export function NightGuardCard({
 
       {status.is_override_active && status.override_until_iso && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8D2A6] bg-[#FDF6EC] px-3 py-2 text-xs text-[#7D5C1B]">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0 sm:flex-1">
             <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
+            <span className="min-w-0 break-words">
               שומר הלילה מושהה זמנית עד{' '}
               <span dir="ltr" className="tabular-nums font-bold">
                 {formatTime24h(status.override_until_iso)}
@@ -185,7 +185,7 @@ export function NightGuardCard({
           })}
         </div>
 
-        <div className="text-xs text-[#5E5045] space-y-0.5">
+        <div className="min-w-0 text-xs text-[#5E5045] space-y-0.5 break-words">
           <p>
             נסגרו בזמן השבוע:{' '}
             <span dir="ltr" className="tabular-nums font-bold text-[#2E241C]">

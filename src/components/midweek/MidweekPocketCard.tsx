@@ -102,7 +102,7 @@ export function MidweekPocketCard({
                       {fit_label}
                     </span>
                   </div>
-                  <p className="text-sm font-bold text-[#2E241C] leading-snug">
+                  <p className="text-sm font-bold text-[#2E241C] leading-snug break-words">
                     {task.title}
                   </p>
                   <p className="text-xs text-[#8C7D70]">
@@ -156,7 +156,7 @@ export function MidweekPocketCard({
       )}
 
       {otherOpenTasks.length > 0 && (
-        <div className="pt-1">
+        <div className="pt-1 min-w-0">
           <select
             aria-label={`בחר משימה לשיבוץ בחלון ${pocket.start_time}`}
             value={selectedExtraId}
@@ -165,7 +165,7 @@ export function MidweekPocketCard({
                 handleScheduleExtra(e.target.value);
               }
             }}
-            className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FFFDF9] px-2.5 text-xs text-[#5E5045]"
+            className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FFFDF9] ps-2.5 pe-8 text-xs text-[#5E5045]"
           >
             <option value="">+ בחר משימה אחרת מהמחסן לשיבוץ בחלון זה...</option>
             {otherOpenTasks.map((t) => (

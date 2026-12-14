@@ -138,7 +138,7 @@ export function BackupSettingsSection({
       {feedback && (
         <p
           role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={`rounded-lg border px-2.5 py-2 text-xs font-medium ${
+          className={`rounded-lg border px-2.5 py-2 text-xs font-medium break-words ${
             feedback.type === 'error'
               ? 'border-[#E5B8B0] bg-[#FDF2F0] text-[#8E2F21]'
               : 'border-[#C5D4BC] bg-[#EEF4E8] text-[#3E5C37]'
@@ -204,7 +204,7 @@ export function BackupSettingsSection({
           <div className="space-y-3 text-start">
             <div className="flex items-start gap-2 rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] p-3 text-xs font-semibold text-[#8E2F21]">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>זה יחליף את כל הנתונים הנוכחיים באפליקציה.</span>
+              <span className="min-w-0 flex-1 break-words">זה יחליף את כל הנתונים הנוכחיים באפליקציה.</span>
             </div>
 
             <div className="rounded-xl border border-[#E2D6C5] bg-white p-3 space-y-1.5 text-xs text-[#5E5045]">

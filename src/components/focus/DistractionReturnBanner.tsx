@@ -20,7 +20,7 @@ export function DistractionReturnBanner({
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <AlertCircle className="h-4 w-4 shrink-0 text-[#A65E3E] mt-0.5" aria-hidden="true" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 break-words">
             <p className="text-sm font-bold text-[#2E241C]">
               חזרת למסך הפוקוס — הטיימר הושהה אוטומטית
             </p>

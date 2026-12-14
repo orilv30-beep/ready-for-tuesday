@@ -53,13 +53,13 @@ export function ActiveTaskHeroCard({
         </h3>
 
         <div className="space-y-1.5 rounded-xl bg-[#FFFDF9]/85 backdrop-blur-[2px] border border-[#CEB08A] px-3 py-2.5 text-xs sm:text-sm text-[#2E241C] shadow-2xs">
-          <p className="leading-relaxed">
+          <p className="leading-relaxed break-words">
             <span className="font-bold text-[#523319]">צעד ראשון | 2 דק&apos;: </span>
             <span className="text-[#5E5045]">
               {task.first_micro_step || 'פתח את סביבת העבודה והתחל בצעד הראשון הקטן'}
             </span>
           </p>
-          <p className="leading-relaxed">
+          <p className="leading-relaxed break-words">
             <span className="font-bold text-[#523319]">מספיק טוב (80%): </span>
             <span className="text-[#5E5045]">
               {task.done_definition || 'תוצר עובד וברור שעונה על מטרת הספרינט'}

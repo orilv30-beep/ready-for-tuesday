@@ -181,7 +181,7 @@ export function DayTimeline({
                   </div>
                   <div className="flex flex-1 min-w-0 items-center">
                     <span
-                      className="-ms-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#B44332] ring-2 ring-white shadow-xs"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B44332] ring-2 ring-white shadow-xs"
                       aria-hidden="true"
                     />
                     <span

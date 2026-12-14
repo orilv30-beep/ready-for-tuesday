@@ -114,10 +114,10 @@ export function NotificationsSettingsSection({
 
   return (
     <div className="space-y-3 text-start">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#2E241C]">
-          <Bell className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
-          <span>התראות</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 text-sm font-bold text-[#2E241C]">
+          <Bell className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+          <span className="min-w-0 break-words">התראות</span>
         </div>
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${permBadge.badgeClass}`}
@@ -129,7 +129,7 @@ export function NotificationsSettingsSection({
       {iosNeedsHomeScreen && (
         <div className="flex items-start gap-2 rounded-xl border border-[#D4A77A] bg-[#FBF4EA] p-3 text-xs text-[#5E5045] leading-relaxed">
           <Smartphone className="h-4 w-4 shrink-0 text-[#6B4423] mt-0.5" aria-hidden="true" />
-          <span>
+          <span className="min-w-0 flex-1 break-words">
             באייפון ההתראות עובדות רק אחרי הוספה למסך הבית (שיתוף ← הוספה למסך הבית), וכשהאפליקציה פתוחה ברקע
           </span>
         </div>
@@ -163,7 +163,7 @@ export function NotificationsSettingsSection({
             </p>
           )}
 
-          <div className="space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-3">
+          <div className="space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5 sm:p-3">
             {/* 1. Daycare pickup */}
             <ToggleSwitch
               checked={draft.daycare_pickup_enabled}
@@ -191,8 +191,8 @@ export function NotificationsSettingsSection({
                 description="תזכורת שבועית ביום שבת לפתוח את אשף התכנון."
               />
               {draft.motzash_planning_enabled && (
-                <label className="flex items-center justify-between gap-2 ps-1">
-                  <span className="text-xs text-[#5E5045]">שעת תזכורת בשבת:</span>
+                <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 ps-1 min-w-0">
+                  <span className="text-xs text-[#5E5045] min-w-0">שעת תזכורת בשבת:</span>
                   <input
                     type="time"
                     dir="ltr"
@@ -204,7 +204,7 @@ export function NotificationsSettingsSection({
                         motzash_planning_time: e.target.value,
                       })
                     }
-                    className="h-11 sm:h-9 w-28 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-[#2E241C] tabular-nums disabled:opacity-50"
+                    className="w-full sm:w-28 min-w-0 max-w-full h-11 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-[#2E241C] tabular-nums disabled:opacity-50"
                   />
                 </label>
               )}
@@ -239,8 +239,8 @@ export function NotificationsSettingsSection({
                 description="תזכורת יומית לפתוח את משימת העוגן ולהתחיל."
               />
               {draft.focus_start_enabled && (
-                <label className="flex items-center justify-between gap-2 ps-1">
-                  <span className="text-xs text-[#5E5045]">שעת תחילת פוקוס:</span>
+                <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 ps-1 min-w-0">
+                  <span className="text-xs text-[#5E5045] min-w-0">שעת תחילת פוקוס:</span>
                   <input
                     type="time"
                     dir="ltr"
@@ -252,7 +252,7 @@ export function NotificationsSettingsSection({
                         focus_start_time: e.target.value,
                       })
                     }
-                    className="h-11 sm:h-9 w-28 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-[#2E241C] tabular-nums disabled:opacity-50"
+                    className="w-full sm:w-28 min-w-0 max-w-full h-11 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-[#2E241C] tabular-nums disabled:opacity-50"
                   />
                 </label>
               )}
@@ -261,7 +261,7 @@ export function NotificationsSettingsSection({
 
           <p className="flex items-start gap-1.5 text-xs text-[#8C7D70] leading-relaxed">
             <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
+            <span className="min-w-0 flex-1 break-words">
               התזכורות נשלחות מקומית מהמכשיר רק כשהאפליקציה פתוחה או רצה ברקע, ללא צורך בשרת.
             </span>
           </p>

@@ -112,7 +112,7 @@ export function RecurringTemplatesSection({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={`שם תבנית (${HAT_META[selectedHat].shortLabel})...`}
-            className="min-w-0 flex-1 basis-40 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2.5 text-xs text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
+            className="w-full min-w-0 max-w-full flex-1 basis-40 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2.5 text-xs text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
           />
           <input
             type="number"
@@ -123,7 +123,7 @@ export function RecurringTemplatesSection({
             value={minutes}
             onChange={(e) => setMinutes(Number(e.target.value))}
             aria-label="משך בדקות"
-            className="w-20 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2 text-xs text-center tabular-nums"
+            className="w-full sm:w-20 min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2 text-xs text-center tabular-nums"
           />
           <Button type="submit" variant="primary" size="sm" loading={submitting} className="min-h-11 sm:h-9 shrink-0">
             {editingId ? 'עדכן' : 'שמור'}
@@ -143,7 +143,7 @@ export function RecurringTemplatesSection({
               className="flex items-center justify-between gap-2 rounded-xl border border-[#E2D6C5] bg-white px-3 py-2.5"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-xs sm:text-sm font-semibold text-[#2E241C] leading-snug">
+                <p className="text-xs sm:text-sm font-semibold text-[#2E241C] leading-snug break-words">
                   {tpl.title}
                   {!tpl.title.includes('קבוע כל שבוע') && (
                     <>

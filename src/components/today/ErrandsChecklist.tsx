@@ -84,7 +84,7 @@ export function ErrandsChecklist({
                         </span>
                         <span
                           className={[
-                            'text-sm leading-snug',
+                            'min-w-0 flex-1 text-sm leading-snug break-words',
                             isDone ? 'line-through text-[#8C7D70]' : 'text-[#2E241C]',
                           ].join(' ')}
                         >
@@ -134,7 +134,7 @@ export function ErrandsChecklist({
                         </span>
                         <span
                           className={[
-                            'text-xs sm:text-sm leading-snug',
+                            'min-w-0 flex-1 text-xs sm:text-sm leading-snug break-words',
                             item.processed ? 'line-through text-[#8C7D70]' : 'text-[#5E5045]',
                           ].join(' ')}
                         >

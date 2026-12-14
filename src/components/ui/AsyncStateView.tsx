@@ -116,15 +116,15 @@ export function EmptyState({
   secondaryAction,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D6C7B4] bg-white/80 px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D6C7B4] bg-white/80 px-6 py-10 text-center min-w-0 max-w-full [overflow-wrap:anywhere]">
       {icon && (
         <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4EFE6] text-[#6B4423]">
           {icon}
         </div>
       )}
-      <h3 className="text-base font-bold text-[#2E241C]">{title}</h3>
+      <h3 className="text-base font-bold text-[#2E241C] break-words max-w-full">{title}</h3>
       {description && (
-        <p className="mt-1.5 max-w-md text-sm text-[#5E5045] leading-relaxed">{description}</p>
+        <p className="mt-1.5 max-w-md text-sm text-[#5E5045] leading-relaxed break-words">{description}</p>
       )}
       {(primaryAction || secondaryAction) && (
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -159,7 +159,7 @@ export function ErrorBanner({
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1 text-start">
         <AlertCircle className="h-4 w-4 shrink-0 text-[#B44332]" aria-hidden="true" />
-        <span className="font-medium leading-snug">{message}</span>
+        <span className="font-medium leading-snug min-w-0 break-words">{message}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         {onRetry && (

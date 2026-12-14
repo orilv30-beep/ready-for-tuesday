@@ -96,9 +96,9 @@ export function Step1Availability({
 
       <Card variant="default" padding="md" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
-            <h3 className="text-sm font-bold text-[#2E241C]">זמינות בוקר ויומן Google Calendar</h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <Calendar className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+            <h3 className="text-sm font-bold text-[#2E241C] min-w-0 break-words">זמינות בוקר ויומן Google Calendar</h3>
           </div>
           {calendarSync.status === 'disconnected' ? (
             <Button variant="outline" size="sm" onClick={() => void onConnectCalendar()}>חבר Google Calendar</Button>
@@ -162,7 +162,7 @@ export function Step1Availability({
               <div key={ev.id} className="flex items-start justify-between gap-2 rounded-lg bg-[#EAE7E1] px-3 py-2 text-xs text-[#5E5045]">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                   <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="font-medium text-[#2E241C] leading-snug">{ev.title}</span>
+                  <span className="font-medium text-[#2E241C] leading-snug min-w-0 break-words">{ev.title}</span>
                   <span dir="ltr" className="tabular-nums text-[#6E6862] whitespace-nowrap">({formatTime24h(ev.start)}–{formatTime24h(ev.end)})</span>
                   <span className="rounded-full bg-white/75 px-1.5 py-0.5 text-xs text-[#6E6862]">
                     {ev.source === 'schedule_fixed' ? 'לו"ז קבוע' : ev.calendar_id === 'manual' ? 'ידני' : 'יומן'}
@@ -184,7 +184,7 @@ export function Step1Availability({
             <span>הוסף חסימת יומן ידנית</span>
           </Button>
           {showManualForm && (
-            <form onSubmit={handleManualSubmit} className="mt-2 space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5">
+            <form onSubmit={handleManualSubmit} className="mt-2 space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2 sm:p-2.5">
               {manualError && (
                 <p role="alert" className="text-xs font-medium text-[#B44332]">
                   {manualError}
@@ -196,15 +196,15 @@ export function Step1Availability({
                 onChange={(e) => setBlockTitle(e.target.value)}
                 placeholder="כותרת החסימה..."
                 aria-label="כותרת החסימה"
-                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
               />
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
-                <label className="block space-y-1 col-span-2 sm:col-span-1 min-w-0">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+                <label className="block space-y-1 min-[400px]:col-span-2 sm:col-span-1 min-w-0">
                   <span className="block text-xs font-medium text-[#5E5045]">יום</span>
                   <select
                     value={blockDay}
                     onChange={(e) => setBlockDay(e.target.value as SprintDayKey)}
-                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs"
+                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white ps-2 pe-8 text-xs"
                   >
                     <option value="sunday">ראשון</option>
                     <option value="monday">שני</option>
@@ -230,7 +230,7 @@ export function Step1Availability({
                     className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs tabular-nums"
                   />
                 </label>
-                <Button type="submit" variant="primary" size="sm" className="col-span-2 sm:col-span-1 min-h-11 sm:h-9">
+                <Button type="submit" variant="primary" size="sm" className="min-[400px]:col-span-2 sm:col-span-1 min-h-11 sm:h-9">
                   הוסף
                 </Button>
               </div>

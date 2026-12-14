@@ -105,7 +105,7 @@ export function AddBlockModal({
 
           <div className="min-w-0">
             <label htmlFor="block-task-select" className="block text-xs font-bold text-[#2E241C] mb-1">משימה לשיבוץ</label>
-            <select id="block-task-select" value={selectedTaskId} onChange={(e) => handleTaskSelect(e.target.value)} className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none">
+            <select id="block-task-select" value={selectedTaskId} onChange={(e) => handleTaskSelect(e.target.value)} className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white ps-3 pe-8 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none">
               {candidateTasks.map((task) => (
                 <option key={task.id} value={task.id}>{task.title} ({HAT_META[task.hat].shortLabel} • {task.estimated_minutes} דק&apos;)</option>
               ))}
@@ -117,7 +117,7 @@ export function AddBlockModal({
               <span className="block text-xs font-bold text-[#2E241C] mb-1">יום בספרינט</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(['sunday', 'monday'] as const).map((dayKey) => (
-                  <button key={dayKey} type="button" onClick={() => setDay(dayKey)} className={['min-h-11 sm:h-10 rounded-xl border text-xs font-semibold cursor-pointer transition-colors', day === dayKey ? 'border-[#6B4423] bg-[#6B4423] text-white' : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]'].join(' ')}>
+                  <button key={dayKey} type="button" onClick={() => setDay(dayKey)} className={['min-w-0 min-h-11 sm:h-10 rounded-xl border text-xs font-semibold cursor-pointer transition-colors', day === dayKey ? 'border-[#6B4423] bg-[#6B4423] text-white' : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]'].join(' ')}>
                     {dayKey === 'sunday' ? 'יום ראשון' : 'יום שני'}
                   </button>
                 ))}
@@ -129,7 +129,7 @@ export function AddBlockModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E2D6C5] bg-white px-3.5 py-2.5 text-xs text-[#5E5045]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2D6C5] bg-white px-3.5 py-2.5 text-xs text-[#5E5045]">
             <span className="inline-flex items-center gap-1.5 font-medium"><Clock className="h-3.5 w-3.5 text-[#6B4423]" aria-hidden="true" /><span>טווח הבלוק</span></span>
             <span className="font-bold text-[#2E241C]">
               <span dir="ltr" className="tabular-nums">{startTime}–{formatTime24h(endIso)}</span>{' '}
@@ -139,7 +139,7 @@ export function AddBlockModal({
 
           {!slotCheck.allowed && slotCheck.reason && (
             <div role="alert" className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] p-3 text-xs text-[#B44332] space-y-2">
-              <div className="flex items-start gap-2 font-medium"><AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" /><span>{slotCheck.reason}</span></div>
+              <div className="flex items-start gap-2 font-medium"><AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">{slotCheck.reason}</span></div>
               <Button variant="outline" size="sm" onClick={() => setStartTime(settings.morning_peak_end)}>
                 <span>
                   העבר לחלון הצהריים (<span dir="ltr">{settings.morning_peak_end}</span>)
@@ -152,7 +152,7 @@ export function AddBlockModal({
             <div role="alert" className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] p-3 text-xs text-[#B44332] space-y-2">
               <div className="flex items-start gap-2 font-medium">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
+                <span className="min-w-0 flex-1 break-words">
                   חפיפה עם {conflict.conflictingEvent.is_locked ? 'אירוע נעול' : 'בלוק קיים'}: {conflict.conflictingEvent.title} (
                   <span dir="ltr" className="tabular-nums">{formatTime24h(conflict.conflictingEvent.start)}–{formatTime24h(conflict.conflictingEvent.end)}</span>)
                 </span>

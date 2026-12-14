@@ -69,7 +69,7 @@ export function UpNextList({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full sm:shrink-0">
                   {task.is_sample && <SampleBadge />}
                   <HatBadge hat={task.hat} tier={task.tier} label={customLabel} />
                   <button

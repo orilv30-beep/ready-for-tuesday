@@ -37,7 +37,7 @@ export function ObligationOverrideModal({
       <div className="space-y-3 text-start">
         <div className="flex items-start gap-2.5 rounded-xl border border-[#E7C6B3] bg-[#FDF6EC] p-3.5 text-sm text-[#5E5045]">
           <ShieldAlert className="h-5 w-5 shrink-0 text-[#A65E3E] mt-0.5" aria-hidden="true" />
-          <p className="leading-relaxed">
+          <p className="min-w-0 flex-1 leading-relaxed break-words">
             {remainingMustCount === 1 ? (
               <>
                 נותרה עדיין משימת חובה{' '}

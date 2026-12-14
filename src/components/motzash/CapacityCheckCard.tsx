@@ -50,7 +50,7 @@ export function CapacityCheckCard({
         {isOverloaded ? (
           <div className="flex items-start gap-2 text-xs sm:text-sm font-medium text-[#B44332]">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
+            <span className="min-w-0 flex-1 break-words">
               חריגה של{' '}
               <span dir="ltr" className="tabular-nums font-bold">
                 {remainingAbs}
@@ -61,7 +61,7 @@ export function CapacityCheckCard({
         ) : (
           <div className="flex items-start gap-2 text-xs sm:text-sm font-medium text-[#4A6B42]">
             <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
+            <span className="min-w-0 flex-1 break-words">
               לו&quot;ז ריאלי ומאוזן!{' '}
               {capacity.remaining_morning_minutes > 0 ? (
                 <>
@@ -81,7 +81,7 @@ export function CapacityCheckCard({
         {capacity.is_errands_over_cap && (
           <div className="flex items-start gap-2 rounded-xl border border-[#E5B8B0] bg-white/80 px-3 py-2 text-xs font-medium text-[#B44332]">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
+            <span className="min-w-0 flex-1 break-words">
               חריגה בתקרת הסידורים:{' '}
               <span dir="ltr" className="tabular-nums font-bold">
                 {capacity.errands_planned_minutes}

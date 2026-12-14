@@ -27,13 +27,13 @@ export function ToggleSwitch({
           {label && (
             <label
               htmlFor={controlId}
-              className="block text-sm font-medium text-[#2E241C] cursor-pointer select-none"
+              className="block text-sm font-medium text-[#2E241C] cursor-pointer select-none break-words"
             >
               {label}
             </label>
           )}
           {description && (
-            <p className="mt-0.5 text-xs text-[#8C7D70] leading-relaxed">{description}</p>
+            <p className="mt-0.5 text-xs text-[#8C7D70] leading-relaxed break-words">{description}</p>
           )}
         </div>
       )}

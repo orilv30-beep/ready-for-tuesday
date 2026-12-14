@@ -44,7 +44,7 @@ export function ParkingLotBar({ onAddItem }: ParkingLotBarProps) {
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="צצה הסחת דעת? זרוק אותה לכאן..."
-          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:outline-none"
+          className="min-w-0 max-w-full flex-1 bg-transparent px-2 py-1 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:outline-none"
         />
         <Button
           type="submit"

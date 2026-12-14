@@ -161,7 +161,7 @@ export function NightGuardScreen({
   };
 
   return (
-    <div className="min-h-dvh bg-[#1D1713] text-[#FAF6F0] flex flex-col justify-between px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
+    <div className="min-h-dvh overflow-x-clip bg-[#1D1713] text-[#FAF6F0] flex flex-col justify-between px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
       <div className="mx-auto w-full max-w-xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#3D3128] bg-[#28201A] px-3 py-1.5 text-xs font-medium text-[#D6AE80]">
@@ -188,7 +188,7 @@ export function NightGuardScreen({
               className="h-5 w-5 shrink-0 text-[#E6A47E] mt-0.5"
               aria-hidden="true"
             />
-            <div>
+            <div className="min-w-0 flex-1 break-words">
               <p className="text-sm font-bold text-[#FAF6F0]">
                 האתר נחסם והופנה על ידי שומר הלילה של מוכן לשלישי
               </p>
@@ -203,7 +203,7 @@ export function NightGuardScreen({
           </div>
         )}
 
-        <section className="rounded-3xl border border-[#3D3128] bg-[#28201A] p-5 sm:p-6 text-start space-y-4">
+        <section className="rounded-3xl border border-[#3D3128] bg-[#28201A] p-4 sm:p-6 text-start space-y-4 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#3A2E25] px-3 py-1 text-xs font-semibold text-[#E5C198]">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -267,7 +267,7 @@ export function NightGuardScreen({
                 value={parkingInput}
                 onChange={(event) => setParkingInput(event.target.value)}
                 placeholder="למשל: להחזיר מייל מחר בבוקר..."
-                className="min-w-0 flex-1 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-2 text-sm text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
+                className="min-w-0 max-w-full flex-1 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-2 text-sm text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
               />
               <Button
                 type="submit"
@@ -284,12 +284,12 @@ export function NightGuardScreen({
 
           {todayLog && !slipOpen && (
             <div className="rounded-2xl border border-[#4E6947] bg-[#222D1F] p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-0 sm:flex-1">
                 <CheckCircle2
                   className="h-5 w-5 shrink-0 text-[#95C28A] mt-0.5"
                   aria-hidden="true"
                 />
-                <div>
+                <div className="min-w-0 flex-1 break-words">
                   <p className="text-sm font-bold text-[#FAF6F0]">
                     {loggedLabel[todayLog.status]}
                   </p>
@@ -407,7 +407,7 @@ export function NightGuardScreen({
                 value={slipNote}
                 onChange={(event) => setSlipNote(event.target.value)}
                 placeholder="הערה קצרה לעצמי (אופציונלי)..."
-                className="w-full rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-2 text-xs text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-2 text-xs text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
               />
 
               <Button
@@ -426,12 +426,12 @@ export function NightGuardScreen({
           {status.is_override_active && status.override_until_iso ? (
             <div className="rounded-2xl border border-[#7A6144] bg-[#2D231A] p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0 sm:flex-1">
                   <Unlock
                     className="h-4 w-4 shrink-0 text-[#E5C198]"
                     aria-hidden="true"
                   />
-                  <p className="text-sm font-bold text-[#FAF6F0]">
+                  <p className="text-sm font-bold text-[#FAF6F0] min-w-0 break-words">
                     שומר הלילה מושהה זמנית עד{' '}
                     <span dir="ltr" className="tabular-nums text-[#E5C198]">
                       {formatTime24h(status.override_until_iso)}
@@ -579,7 +579,7 @@ export function NightGuardScreen({
                       }}
                       placeholder="הזן סיסמת שותף..."
                       aria-label="סיסמת שותף לנטרול זמני"
-                      className="w-full min-w-0 h-10 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 text-sm text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
+                      className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 text-sm text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
                     />
 
                     <Button

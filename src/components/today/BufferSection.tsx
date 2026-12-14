@@ -77,7 +77,7 @@ export function BufferSection({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full sm:shrink-0">
                   {task.is_sample && <SampleBadge />}
                   <HatBadge hat={task.hat} tier="buffer_next_week" />
                   {!isDone && (

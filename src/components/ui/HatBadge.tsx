@@ -86,7 +86,7 @@ export function HatBadge({
   return (
     <span
       className={[
-        'inline-flex items-center rounded-full border font-medium whitespace-nowrap leading-tight',
+        'inline-flex max-w-full items-center rounded-full border font-medium leading-tight [overflow-wrap:anywhere]',
         bgClass,
         textClass,
         borderClass,
@@ -97,7 +97,7 @@ export function HatBadge({
         .join(' ')}
     >
       {showIcon && <Icon className={`${iconSizeClass} shrink-0`} aria-hidden="true" />}
-      <span>{resolvedLabel}</span>
+      <span className="min-w-0 break-words">{resolvedLabel}</span>
     </span>
   );
 }

@@ -83,24 +83,51 @@
     background-color: var(--bg-canvas);
     color: var(--text-heading);
   }
+
+  /* כללי ברירת מחדל לשדות טופס למניעת גלישה ב-iOS Safari וב-Grid/Flex (בתוך @layer base כדי לא לדרוס sm:w-*) */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5045' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: left 0.6rem center;
+    background-size: 1rem 1rem;
+    padding-inline-end: 2rem;
+    text-overflow: ellipsis;
+  }
+
+  [dir="ltr"] select,
+  select[dir="ltr"] {
+    background-position: right 0.6rem center;
+  }
 }
 
 /* מניעת חריגת רוחב של שדות זמן וטופס ב-iOS Safari (WebKit) וב-CSS Grid / RTL */
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
 select,
 textarea {
+  box-sizing: border-box;
   max-width: 100%;
   min-width: 0;
-  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 input[type="time"],
 input[type="date"] {
   -webkit-appearance: none;
   appearance: none;
-  display: flex;
-  align-items: center;
-  width: 100%;
+  display: block;
+  min-height: 2.25rem;
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -110,14 +137,16 @@ input[type="date"] {
 
 input[type="time"]::-webkit-date-and-time-value,
 input[type="date"]::-webkit-date-and-time-value {
-  text-align: left;
+  text-align: start;
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   min-height: 1.25em;
 }
 
 /* מניעת זום אוטומטי בטלפון בעת הקלדה או בחירה בשדות קלט (iOS Safari מבצע זום מתחת ל-16px) */
 @media (max-width: 767px), (pointer: coarse) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea,
   select {
     font-size: 16px;

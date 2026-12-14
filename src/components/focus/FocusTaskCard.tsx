@@ -17,7 +17,7 @@ export function FocusTaskCard({
     <Card variant="default" padding="md" className="space-y-3 text-start">
       <div>
         <p className="text-xs font-medium text-[#8C7D70]">המשימה הנוכחית:</p>
-        <h2 className="mt-0.5 text-base sm:text-lg font-bold text-[#2E241C] leading-snug">
+        <h2 className="mt-0.5 text-base sm:text-lg font-bold text-[#2E241C] leading-snug break-words">
           {task.title}
         </h2>
       </div>
@@ -47,7 +47,7 @@ export function FocusTaskCard({
           <p className="text-xs font-bold text-[#6B4423]">צעד ראשון נוכחי:</p>
           <p
             className={[
-              'mt-0.5 text-xs sm:text-sm leading-relaxed',
+              'mt-0.5 text-xs sm:text-sm leading-relaxed break-words',
               firstStepDone ? 'line-through text-[#8C7D70]' : 'text-[#2E241C]',
             ].join(' ')}
           >
@@ -58,7 +58,7 @@ export function FocusTaskCard({
 
       <div className="border-t border-[#E2D6C5]/70 pt-2.5 text-xs sm:text-sm">
         <p className="font-bold text-[#5E5045]">הגדרת מספיק טוב (80%):</p>
-        <p className="mt-0.5 text-[#5E5045] leading-relaxed">
+        <p className="mt-0.5 text-[#5E5045] leading-relaxed break-words">
           {task.done_definition || 'תוצר מוגדר וברור שמאפשר לסגור את הבלוק'}
         </p>
       </div>

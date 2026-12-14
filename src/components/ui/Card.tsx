@@ -29,7 +29,7 @@ export function Card({
   return (
     <div
       className={[
-        'rounded-2xl transition-colors duration-150',
+        'rounded-2xl transition-colors duration-150 min-w-0 max-w-full [overflow-wrap:anywhere]',
         VARIANT_CLASSES[variant],
         PADDING_CLASSES[padding],
         className,

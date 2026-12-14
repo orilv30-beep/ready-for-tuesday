@@ -33,7 +33,7 @@ export function ObligationGateSection({
 
   return (
     <section aria-label="שער החובה ופרויקטים אישיים" className="space-y-2.5 text-start">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xs sm:text-sm font-bold text-[#2E241C]">
           פרויקטים אישיים ופיתוח (שער החובה):
         </h2>
@@ -51,11 +51,11 @@ export function ObligationGateSection({
       {!isUnlocked ? (
         <Card variant="muted" padding="md" className="border-[#D6C7B4]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#EAE6EE] text-[#5C5266]">
                 <Lock className="h-4 w-4" aria-hidden="true" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-[#2E241C]">
                   אזור זה נעול עד להשלמת חובות השבוע
                 </p>
@@ -122,12 +122,12 @@ export function ObligationGateSection({
             {progress.obligation_gate_unlocked ? (
               <>
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>כל חובות השבוע הושלמו – שער החובה נפתח ליוזמות ובונוסים!</span>
+                <span className="min-w-0 flex-1 break-words">כל חובות השבוע הושלמו – שער החובה נפתח ליוזמות ובונוסים!</span>
               </>
             ) : (
               <>
                 <Unlock className="h-4 w-4 shrink-0 text-[#9E7623]" aria-hidden="true" />
-                <span className="text-[#7D6548]">
+                <span className="min-w-0 flex-1 break-words text-[#7D6548]">
                   שער החובה פתוח זמנית במעקף מודע
                 </span>
               </>
@@ -183,7 +183,7 @@ export function ObligationGateSection({
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full sm:shrink-0">
                       {task.is_sample && <SampleBadge />}
                       <HatBadge hat="personal_projects" />
                       {!isDone && (

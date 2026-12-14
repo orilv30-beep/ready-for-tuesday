@@ -415,7 +415,7 @@ export function SettingsModal({
           </p>
         )}
 
-        <section className="space-y-3 rounded-xl border border-[#E2D6C5] bg-white p-3.5">
+        <section className="space-y-3 rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5">
           <h3 className="text-sm font-bold text-[#2E241C]">חלונות אנרגיה ותקרת סידורים</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
             <label className="block space-y-1 min-w-0">
@@ -471,7 +471,7 @@ export function SettingsModal({
             />
           </label>
 
-          <div className="rounded-lg border border-[#E2D6C5] bg-[#FAF6F0]/70 p-2.5">
+          <div className="rounded-lg border border-[#E2D6C5] bg-[#FAF6F0]/70 p-2 sm:p-2.5">
             <WeeklyScheduleEditor
               schedule={weeklyScheduleDraft}
               onChange={setWeeklyScheduleDraft}
@@ -480,7 +480,7 @@ export function SettingsModal({
             />
           </div>
 
-          <label className="block space-y-1 pt-1">
+          <label className="block space-y-1 pt-1 min-w-0">
             <span className="text-xs font-medium text-[#5E5045]">
               קיצור דרך להפעלת Focus במערכת ההפעלה (אופציונלי)
             </span>
@@ -498,7 +498,7 @@ export function SettingsModal({
 
         <section
           ref={nightGuardSectionRef}
-          className="rounded-xl border border-[#E2D6C5] bg-white p-3.5"
+          className="rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5"
         >
           <NightGuardSettingsSection
             draft={nightGuardDraft}
@@ -513,12 +513,12 @@ export function SettingsModal({
 
         <section
           ref={calendarSectionRef}
-          className="space-y-3 rounded-xl border border-[#E2D6C5] bg-white p-3.5"
+          className="space-y-3 rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#2E241C]">
-              <Calendar className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
-              <span>חיבור Google Calendar</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 text-sm font-bold text-[#2E241C]">
+              <Calendar className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+              <span className="min-w-0 break-words">חיבור Google Calendar</span>
             </div>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -688,7 +688,7 @@ export function SettingsModal({
           )}
 
           {showClientConfig && calendarSync.status !== 'synced' && (
-            <div className="space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-3">
+            <div className="space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5 sm:p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#2E241C]">
                   מזהה לקוח Google OAuth (Client ID)
@@ -719,7 +719,7 @@ export function SettingsModal({
                 }}
                 placeholder="1234567890-xxxx.apps.googleusercontent.com"
                 aria-label="מזהה לקוח Google OAuth"
-                className="w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
 
               {trimmedClientInput.length > 0 &&
@@ -863,7 +863,7 @@ export function SettingsModal({
           )}
         </section>
 
-        <section className="rounded-xl border border-[#E2D6C5] bg-white p-3.5">
+        <section className="rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5">
           <NotificationsSettingsSection
             draft={notificationsDraft}
             weeklySchedule={weeklyScheduleDraft}
@@ -872,7 +872,7 @@ export function SettingsModal({
           />
         </section>
 
-        <section className="rounded-xl border border-[#E2D6C5] bg-white p-3.5">
+        <section className="rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5">
           <BackupSettingsSection
             snapshot={asyncState.data}
             onImportBackup={async (payload) => {
@@ -898,11 +898,11 @@ export function SettingsModal({
           />
         </section>
 
-        <section className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-white p-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#2E241C]">
-              <Database className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
-              <span>ניהול נתונים ואחסון</span>
+        <section className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 text-sm font-bold text-[#2E241C]">
+              <Database className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+              <span className="min-w-0 break-words">ניהול נתונים ואחסון</span>
             </div>
             <span className="text-xs text-[#8C7D70]">
               אחסון מקומי בדפדפן
@@ -954,7 +954,7 @@ export function SettingsModal({
                       }}
                       placeholder="הזן סיסמת שותף..."
                       aria-label="סיסמת שותף לאישור איפוס נתונים"
-                      className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E5B8B0] bg-white px-2.5 text-xs text-[#2E241C]"
+                      className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E5B8B0] bg-white px-2.5 text-xs text-[#2E241C]"
                     />
                     {resetPasswordError && (
                       <p role="alert" className="text-xs font-medium text-[#8E2F21]">

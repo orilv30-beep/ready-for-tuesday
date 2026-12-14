@@ -60,7 +60,7 @@ export function Step2TaskBasket({
             <label key={task.id} className={['flex min-h-11 flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3 py-2 cursor-pointer transition-colors', checked ? 'border-[#C49A6C] bg-[#FAF6F0]' : 'border-[#E2D6C5] bg-white hover:bg-[#FAF6F0]/60'].join(' ')}>
               <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                 <input type="checkbox" checked={checked} onChange={() => onToggleTask(task.id)} className="mt-0.5 sm:mt-0 h-4 w-4 rounded accent-[#6B4423] cursor-pointer shrink-0" />
-                <span className="text-xs sm:text-sm font-medium text-[#2E241C] leading-snug">{task.title}</span>
+                <span className="min-w-0 flex-1 text-xs sm:text-sm font-medium text-[#2E241C] leading-snug break-words">{task.title}</span>
               </div>
               <div className="flex items-center justify-end gap-1.5 shrink-0">
                 {task.is_sample && <SampleBadge />}
@@ -97,9 +97,9 @@ export function Step2TaskBasket({
 
       <Card variant="default" padding="md" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-[#2E241C]">
+          <div className="flex items-center gap-1.5 min-w-0 text-sm font-bold text-[#2E241C]">
             <Target className="h-4 w-4 text-[#5A6E4D] shrink-0" aria-hidden="true" />
-            <span>חובות השבוע (שלישי–שישי) • חייב להשלים</span>
+            <span className="min-w-0 break-words">חובות השבוע (שלישי–שישי) • חייב להשלים</span>
           </div>
           <Button variant="ghost" size="sm" className="whitespace-nowrap shrink-0" onClick={() => onOpenQuickAdd('teaching', 'must_this_week')}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" /><span>הוסף משימת חובה</span>
@@ -126,9 +126,9 @@ export function Step2TaskBasket({
 
       <Card variant="default" padding="md" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-[#2E241C]">
+          <div className="flex items-center gap-1.5 min-w-0 text-sm font-bold text-[#2E241C]">
             <Layers className="h-4 w-4 text-[#9E7623] shrink-0" aria-hidden="true" />
-            <span>מקדמה לשבוע הבא (בופר)</span>
+            <span className="min-w-0 break-words">מקדמה לשבוע הבא (בופר)</span>
           </div>
           <Button variant="ghost" size="sm" className="whitespace-nowrap shrink-0" onClick={() => onOpenQuickAdd('teaching', 'buffer_next_week')}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" /><span>הוסף בופר</span>
@@ -139,9 +139,9 @@ export function Step2TaskBasket({
 
       <Card variant="default" padding="md" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-[#2E241C]">
+          <div className="flex items-center gap-1.5 min-w-0 text-sm font-bold text-[#2E241C]">
             <Home className="h-4 w-4 text-[#7D6548] shrink-0" aria-hidden="true" />
-            <span>סידורים ובית • מוגבל ל-<span dir="ltr" className="tabular-nums">{dailyErrandsCap}</span> דק&apos;</span>
+            <span className="min-w-0 break-words">סידורים ובית • מוגבל ל-<span dir="ltr" className="tabular-nums">{dailyErrandsCap}</span> דק&apos;</span>
           </div>
           <Button variant="ghost" size="sm" className="whitespace-nowrap shrink-0" onClick={() => onOpenQuickAdd('home_errands', 'errand')}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" /><span>הוסף סידור</span>
@@ -150,7 +150,7 @@ export function Step2TaskBasket({
         {!errandsCheck.withinCap && (
           <div className="flex items-center gap-1.5 rounded-lg border border-[#E5B8B0] bg-[#FDF2F0] px-2.5 py-1.5 text-xs font-medium text-[#B44332]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>חריגה של <span dir="ltr" className="tabular-nums">{errandsCheck.excessMinutes}</span> דק&apos; מתקרת הסידורים היומית</span>
+            <span className="min-w-0 flex-1 break-words">חריגה של <span dir="ltr" className="tabular-nums">{errandsCheck.excessMinutes}</span> דק&apos; מתקרת הסידורים היומית</span>
           </div>
         )}
         {renderCheckList(errandTasks, 'אין משימות בית וסידורים.')}

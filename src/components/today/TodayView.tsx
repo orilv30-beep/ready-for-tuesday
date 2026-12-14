@@ -178,9 +178,9 @@ export function TodayView({
 
   const sampleDataBanner = hasSampleData ? (
     <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#D4B483] bg-[#FDF6E7] px-4 py-2.5 text-start">
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 sm:flex-1">
         <SampleBadge />
-        <span className="text-xs text-[#5E5045]">
+        <span className="text-xs text-[#5E5045] min-w-0 break-words">
           מוצגים נתוני דוגמה להתנסות. ניתן להסיר אותם בלחיצה אחת בלי לפגוע במשימות שלך.
         </span>
       </div>
@@ -277,9 +277,9 @@ export function TodayView({
 
         {midweek && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#C49A6C]/50 bg-[#FBF4EA] px-4 py-2.5 text-xs sm:text-sm text-[#5E5045]">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <Moon className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
-              <span>
+              <span className="min-w-0 break-words">
                 <strong className="text-[#2E241C]">מצב אמצע שבוע:</strong> שומר הלילה ומגרסת ההסחות פעילים ושומרים מחשבות למוצ&quot;ש.
               </span>
             </div>
@@ -382,9 +382,9 @@ export function TodayView({
       ) : allSprintTasksDone ? (
         <Card variant="muted" padding="md" className="border-[#C5D4BC] bg-[#F2F6EE] text-start">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <CheckCircle2 className="h-5 w-5 shrink-0 text-[#4A6B42] mt-0.5" aria-hidden="true" />
-              <div>
+              <div className="min-w-0 flex-1">
                 <h3 className="text-base font-bold text-[#2E241C]">
                   כל משימות היום הושלמו – מוכן לשלישי!
                 </h3>
@@ -442,9 +442,9 @@ export function TodayView({
 
       {nightGuard.status.phase === 'warning' && !nightGuard.todayLog && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4A77A] bg-[#FBF4EA] px-4 py-3 text-start">
-          <div className="flex items-start gap-2.5 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0 sm:flex-1">
             <Moon className="h-4.5 w-4.5 shrink-0 text-[#6B4423] mt-0.5" aria-hidden="true" />
-            <div className="text-xs sm:text-sm text-[#2E241C]">
+            <div className="min-w-0 flex-1 text-xs sm:text-sm text-[#2E241C] break-words">
               <span className="font-bold">
                 שלב נחיתה פעיל (
                 <span dir="ltr" className="tabular-nums">
@@ -469,9 +469,9 @@ export function TodayView({
           padding="sm"
           className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-start"
         >
-          <div className="flex items-start gap-2 text-xs text-[#5E5045]">
+          <div className="flex items-start gap-2 min-w-0 flex-1 text-xs text-[#5E5045]">
             <CalendarClock className="h-4 w-4 text-[#6B4423] shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
+            <span className="min-w-0 break-words">
               {allSprintTasksDone
                 ? 'משימות הספרינט הושלמו — אפשר לנצל חלונות פנויים בהמשך השבוע בלי להעמיס על הערב.'
                 : 'נמצא באמצע השבוע? אפשר לעבור לחלונות העבודה הרגועים של שלישי–שישי.'}

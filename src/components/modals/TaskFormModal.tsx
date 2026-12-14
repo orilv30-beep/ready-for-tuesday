@@ -19,7 +19,7 @@ export interface TaskFormModalProps {
 
 const DURATION_PRESETS = [15, 20, 30, 45, 60, 90];
 const INPUT_CLS =
-  'w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none';
+  'w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none';
 
 const HAT_ICONS: Record<HatType, ReactNode> = {
   teaching: <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />,
@@ -160,7 +160,7 @@ export function TaskFormModal({
           </div>
         )}
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor="task-title-input" className="block text-xs font-bold text-[#2E241C] mb-1">שם המשימה *</label>
           <input id="task-title-input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="לדוגמה: הכנת מערך שיעור כיתה ט' + דף עבודה" className={INPUT_CLS} />
         </div>
@@ -200,7 +200,7 @@ export function TaskFormModal({
                 setTier(nextTier);
                 if (nextTier === 'errand') setEnergySlot('afternoon_light');
               }}
-              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-xs sm:text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
+              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white ps-3 pe-8 text-xs sm:text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
             >
               {(Object.keys(TIER_META) as TaskTier[]).map((tierKey) => (
                 <option key={tierKey} value={tierKey}>{TIER_META[tierKey].label}</option>
@@ -214,7 +214,7 @@ export function TaskFormModal({
               value={isErrandLockedAfternoon ? 'afternoon_light' : energySlot}
               disabled={isErrandLockedAfternoon}
               onChange={(e) => setEnergySlot(e.target.value as EnergySlot)}
-              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-xs sm:text-sm text-[#2E241C] disabled:bg-[#F4EFE6] disabled:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
+              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white ps-3 pe-8 text-xs sm:text-sm text-[#2E241C] disabled:bg-[#F4EFE6] disabled:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
             >
               <option value="morning_peak">שיא הריכוז (בוקר)</option>
               <option value="afternoon_light">צהריים / מעבר</option>
@@ -236,16 +236,16 @@ export function TaskFormModal({
                 <span dir="ltr" className="tabular-nums">{mins}</span> דק&apos;
               </button>
             ))}
-            <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-24 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
+            <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-full sm:w-24 min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor="task-micro-step" className="block text-xs font-bold text-[#2E241C] mb-1">צעד ראשון זעיר (2 דקות)</label>
           <input id="task-micro-step" type="text" value={firstMicroStep} onChange={(e) => setFirstMicroStep(e.target.value)} placeholder="למשל: לפתוח קובץ מקור של מערך 4" className={INPUT_CLS} />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor="task-done-def" className="block text-xs font-bold text-[#2E241C] mb-1">הגדרת &quot;מספיק טוב (80%)&quot;</label>
           <input id="task-done-def" type="text" value={doneDefinition} onChange={(e) => setDoneDefinition(e.target.value)} placeholder="למשל: מערך שיעור מוכן להדפסה + דף עבודה אחד" className={INPUT_CLS} />
         </div>

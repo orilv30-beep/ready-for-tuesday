@@ -74,7 +74,7 @@ export function Step3AnchorLock({
                   >
                     {isSelected && <span className="h-2 w-2 rounded-full bg-[#6B4423]" />}
                   </span>
-                  <span className="text-xs sm:text-sm font-semibold text-[#2E241C] leading-snug">
+                  <span className="min-w-0 flex-1 text-xs sm:text-sm font-semibold text-[#2E241C] leading-snug break-words">
                     {task.title}
                   </span>
                 </div>
@@ -100,7 +100,7 @@ export function Step3AnchorLock({
             התאמת חסם פרפקציוניזם והתחלה מהירה למשימת ההזנקה:
           </h4>
 
-          <div>
+          <div className="min-w-0">
             <label htmlFor="anchor-micro-step" className="block text-xs font-bold text-[#2E241C] mb-1">
               צעד ראשון (2 דק&apos;)
             </label>
@@ -110,11 +110,11 @@ export function Step3AnchorLock({
               value={anchorMicroStep}
               onChange={(e) => onChangeMicroStep(e.target.value)}
               placeholder="לדוגמה: לפתוח קובץ מקור של מערך 4"
-              className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
+              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label htmlFor="anchor-done-def" className="block text-xs font-bold text-[#2E241C] mb-1">
               הגדרת מספיק טוב (80%)
             </label>
@@ -124,7 +124,7 @@ export function Step3AnchorLock({
               value={anchorDoneDefinition}
               onChange={(e) => onChangeDoneDefinition(e.target.value)}
               placeholder="לדוגמה: מערך שיעור מוכן להדפסה + דף עבודה אחד"
-              className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
+              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
             />
           </div>
         </Card>

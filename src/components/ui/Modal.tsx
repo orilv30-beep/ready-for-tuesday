@@ -63,7 +63,7 @@ export function Modal({
     >
       <div
         className={[
-          'w-full max-h-[90dvh] flex flex-col bg-[#FAF6F0] border border-[#E2D6C5]',
+          'w-full min-w-0 max-w-full max-h-[90dvh] flex flex-col bg-[#FAF6F0] border border-[#E2D6C5]',
           'rounded-t-3xl sm:rounded-2xl shadow-xl overflow-hidden',
           SIZE_CLASSES[size],
         ].join(' ')}
@@ -73,9 +73,9 @@ export function Modal({
           <div className="sm:hidden mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#D6C7B4]" aria-hidden="true" />
           <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4">
             <div className="min-w-0 flex-1 text-start">
-              <h2 className="text-base sm:text-lg font-bold text-[#2E241C] leading-snug">{title}</h2>
+              <h2 className="text-base sm:text-lg font-bold text-[#2E241C] leading-snug break-words">{title}</h2>
               {subtitle && (
-                <p className="mt-0.5 text-xs sm:text-sm text-[#8C7D70] leading-relaxed">{subtitle}</p>
+                <p className="mt-0.5 text-xs sm:text-sm text-[#8C7D70] leading-relaxed break-words">{subtitle}</p>
               )}
             </div>
             {!preventBackdropClose && (

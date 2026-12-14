@@ -152,7 +152,7 @@ export function MondayWrapUpModal({
         <div className="space-y-3 text-start">
           <div className="flex items-start gap-2.5 rounded-xl border border-[#C5D4BC] bg-[#F2F6EE] p-4">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-[#4A6B42] mt-0.5" aria-hidden="true" />
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-[#2E241C]">הספרינט נסגר בהצלחה!</p>
               <p className="mt-1 text-xs sm:text-sm text-[#5E5045] leading-relaxed">
                 הועברו{' '}
@@ -176,7 +176,7 @@ export function MondayWrapUpModal({
 
           <div className="flex items-start gap-2.5 rounded-xl border border-[#DFCDBA] bg-[#FAF5EC] p-4">
             <CalendarClock className="h-5 w-5 shrink-0 text-[#6B4423] mt-0.5" aria-hidden="true" />
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-[#2E241C]">
                 מוכנות רגועה להמשך השבוע (שלישי–שישי)
               </p>
@@ -202,7 +202,7 @@ export function MondayWrapUpModal({
       ) : (
         <div className="space-y-4 text-start">
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-[#E2D6C5] bg-white p-3">
+            <div className="min-w-0 rounded-xl border border-[#E2D6C5] bg-white p-3">
               <p className="text-xs text-[#8C7D70]">חובות השבוע</p>
               <p className="mt-1 text-xl font-bold text-[#2E241C] text-start">
                 <span dir="ltr" className="tabular-nums">
@@ -216,7 +216,7 @@ export function MondayWrapUpModal({
                 הושלמו
               </p>
             </div>
-            <div className="rounded-xl border border-[#E2D6C5] bg-white p-3">
+            <div className="min-w-0 rounded-xl border border-[#E2D6C5] bg-white p-3">
               <p className="text-xs text-[#8C7D70]">מקדמה (בופר)</p>
               <p className="mt-1 text-xl font-bold text-[#2E241C] text-start">
                 <span dir="ltr" className="tabular-nums">
@@ -232,35 +232,35 @@ export function MondayWrapUpModal({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#E2D6C5] bg-white p-3.5 space-y-1.5 text-xs sm:text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#5E5045]">זמן מתוכנן בספרינט:</span>
+          <div className="rounded-xl border border-[#E2D6C5] bg-white p-3 sm:p-3.5 space-y-1.5 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[#5E5045] min-w-0">זמן מתוכנן בספרינט:</span>
               <span className="font-bold text-[#2E241C]">
                 {formatMinutesAsHoursHebrew(summary.planned_minutes_total)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#5E5045]">זמן ביצוע בפועל:</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[#5E5045] min-w-0">זמן ביצוע בפועל:</span>
               <span className="font-bold text-[#2E241C]">
                 {formatMinutesAsHoursHebrew(summary.actual_minutes_total)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-[#E2D6C5]/70 pt-1.5">
-              <span className="text-[#5E5045]">יציאות מיקוד (מעבר טאב):</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2D6C5]/70 pt-1.5">
+              <span className="text-[#5E5045] min-w-0">יציאות מיקוד (מעבר טאב):</span>
               <span dir="ltr" className="font-semibold text-[#2E241C] tabular-nums">
                 {summary.total_focus_breaks}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#5E5045]">פריטים שנלכדו במגרסת ההסחות:</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[#5E5045] min-w-0">פריטים שנלכדו במגרסת ההסחות:</span>
               <span dir="ltr" className="font-semibold text-[#2E241C] tabular-nums">
                 {parkingLot.length}
               </span>
             </div>
             {nightSummary.total_logged_count > 0 && (
-              <div className="flex items-center justify-between gap-2 border-t border-[#E2D6C5]/70 pt-1.5">
-                <span className="text-[#5E5045]">לילות שנסגרו בזמן השבוע:</span>
-                <span className="font-semibold text-[#2E241C]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2D6C5]/70 pt-1.5">
+                <span className="text-[#5E5045] min-w-0">לילות שנסגרו בזמן השבוע:</span>
+                <span className="font-semibold text-[#2E241C] min-w-0 break-words">
                   <span dir="ltr" className="tabular-nums">
                     {nightSummary.on_time_count}/{nightSummary.total_logged_count}
                   </span>
@@ -285,7 +285,7 @@ export function MondayWrapUpModal({
             <div className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] p-3.5 space-y-2.5">
               <div className="flex items-start gap-2 text-xs sm:text-sm font-bold text-[#8E2F21]">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>משימות שנדחו 2 ספרינטים רצופים – מומלץ לפצל או למחוק:</span>
+                <span className="min-w-0 flex-1 break-words">משימות שנדחו 2 ספרינטים רצופים – מומלץ לפצל או למחוק:</span>
               </div>
 
               <ul className="space-y-2">
@@ -294,7 +294,7 @@ export function MondayWrapUpModal({
                     key={task.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/85 px-3 py-2 border border-[#E5B8B0]/70"
                   >
-                    <span className="text-xs sm:text-sm font-medium text-[#2E241C] min-w-0 flex-1">
+                    <span className="text-xs sm:text-sm font-medium text-[#2E241C] min-w-0 flex-1 break-words">
                       {task.title}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">

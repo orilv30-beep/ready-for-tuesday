@@ -205,10 +205,10 @@ export function MidweekView({
         className="border-t-2 border-t-[#C49A6C] space-y-3"
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="space-y-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <CalendarClock className="h-5 w-5 text-[#6B4423]" aria-hidden="true" />
-              <h1 className="text-base sm:text-lg font-bold text-[#2E241C]">
+              <CalendarClock className="h-5 w-5 shrink-0 text-[#6B4423]" aria-hidden="true" />
+              <h1 className="text-base sm:text-lg font-bold text-[#2E241C] min-w-0 break-words">
                 המשך השבוע (שלישי–שישי) • ניצול חלונות יום
               </h1>
             </div>
@@ -263,7 +263,7 @@ export function MidweekView({
         </div>
 
         {hoursOpen && (
-          <div className="rounded-xl border border-[#DFCDBA] bg-[#FFFDF9] p-3.5 space-y-3">
+          <div className="min-w-0 rounded-xl border border-[#DFCDBA] bg-[#FFFDF9] p-2.5 sm:p-3.5 space-y-3">
             {hoursError && (
               <p
                 role="alert"
@@ -388,7 +388,7 @@ export function MidweekView({
 
       {activeDayPlan && (
         <div className="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
-          <div className="lg:col-span-7 space-y-3">
+          <div className="lg:col-span-7 min-w-0 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[#2E241C]">
                 חלונות פנויים ב{activeDayPlan.day_label}
@@ -446,7 +446,7 @@ export function MidweekView({
             )}
           </div>
 
-          <div className="lg:col-span-5 lg:sticky lg:top-20">
+          <div className="lg:col-span-5 min-w-0 lg:sticky lg:top-20">
             <MidweekDayScheduleCard
               dayPlan={activeDayPlan}
               onStartFocus={onStartFocus}

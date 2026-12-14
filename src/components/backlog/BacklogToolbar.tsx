@@ -14,7 +14,7 @@ export function BacklogToolbar({
 }: BacklogToolbarProps) {
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-      <div className="relative flex-1">
+      <div className="relative flex-1 min-w-0">
         <Search
           className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C7D70]"
           aria-hidden="true"
@@ -25,7 +25,7 @@ export function BacklogToolbar({
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="חפש משימה..."
           aria-label="חיפוש משימה במחסן"
-          className="w-full h-11 rounded-xl border border-[#E2D6C5] bg-white ps-9 pe-11 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
+          className="w-full min-w-0 max-w-full h-11 rounded-xl border border-[#E2D6C5] bg-white ps-9 pe-11 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
         />
         {searchQuery.length > 0 && (
           <button

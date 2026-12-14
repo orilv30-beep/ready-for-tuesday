@@ -280,9 +280,9 @@ export function NightGuardSettingsSection({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#2E241C]">
-          <Moon className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
-          <span>שומר לילה ומנעול Mac (Safari + כיבוי)</span>
+        <div className="flex items-center gap-2 min-w-0 text-sm font-bold text-[#2E241C]">
+          <Moon className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+          <span className="min-w-0 break-words">שומר לילה ומנעול Mac (Safari + כיבוי)</span>
         </div>
         {hasSavedPassword && (
           <span
@@ -303,10 +303,10 @@ export function NightGuardSettingsSection({
       </div>
 
       {/* נעילת סיסמת שותף */}
-      <div className="rounded-xl border border-[#D4A77A] bg-[#FBF4EA] p-3 space-y-2.5">
-        <div className="flex items-center gap-2 text-xs font-bold text-[#2E241C]">
-          <KeyRound className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
-          <span>נעילת סיסמת שותף (קביעה ע&quot;י אשתי / שותף)</span>
+      <div className="rounded-xl border border-[#D4A77A] bg-[#FBF4EA] p-2.5 sm:p-3 space-y-2.5">
+        <div className="flex items-center gap-2 min-w-0 text-xs font-bold text-[#2E241C]">
+          <KeyRound className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+          <span className="min-w-0 break-words">נעילת סיסמת שותף (קביעה ע&quot;י אשתי / שותף)</span>
         </div>
 
         {passwordFeedback && (
@@ -338,7 +338,7 @@ export function NightGuardSettingsSection({
                 }}
                 placeholder="סיסמה חדשה (לפחות 4 תווים)"
                 aria-label="סיסמת שותף חדשה"
-                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
               <input
                 type="password"
@@ -356,7 +356,7 @@ export function NightGuardSettingsSection({
                 }}
                 placeholder="אימות סיסמה"
                 aria-label="אימות סיסמת שותף"
-                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
             </div>
             <Button
@@ -414,7 +414,7 @@ export function NightGuardSettingsSection({
                 }}
                 placeholder="הזן סיסמת שותף..."
                 aria-label="הזן סיסמת שותף לשחרור עריכה"
-                className="w-full min-w-0 flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 max-w-full flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
               <Button
                 type="button"
@@ -468,7 +468,7 @@ export function NightGuardSettingsSection({
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="סיסמה חדשה (לפחות 4 תווים)"
                     aria-label="סיסמה חדשה"
-                    className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
+                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
                   />
                   <input
                     type="password"
@@ -477,7 +477,7 @@ export function NightGuardSettingsSection({
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="אימות סיסמה חדשה"
                     aria-label="אימות סיסמה חדשה"
-                    className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
+                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
                   />
                 </div>
                 <Button
@@ -539,7 +539,7 @@ export function NightGuardSettingsSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 items-end">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5 items-end">
           <label className="block space-y-1 min-w-0">
             <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               התראת נחיתה
@@ -598,7 +598,7 @@ export function NightGuardSettingsSection({
               className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
             />
           </label>
-          <label className="block space-y-1 col-span-2 min-w-0">
+          <label className="block space-y-1 min-[400px]:col-span-2 min-w-0">
             <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               מרווח חזרה להרדמה (דק&apos;)
             </span>
@@ -656,7 +656,7 @@ export function NightGuardSettingsSection({
               onKeyDown={handleDomainKeyDown}
               placeholder="youtube.com"
               aria-label="הוסף דומיין לחסימה"
-              className="w-full min-w-0 flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+              className="w-full min-w-0 max-w-full flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
             />
             <Button
               type="button"
@@ -707,7 +707,7 @@ export function NightGuardSettingsSection({
               onKeyDown={handleAppKeyDown}
               placeholder="VLC / Steam / IINA"
               aria-label="הוסף אפליקציה לסגירה"
-              className="w-full min-w-0 flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+              className="w-full min-w-0 max-w-full flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
             />
             <Button
               type="button"
@@ -723,7 +723,7 @@ export function NightGuardSettingsSection({
           </div>
         </div>
 
-        <div className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-3">
+        <div className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5 sm:p-3">
           <ToggleSwitch
             checked={draft.enable_forced_sleep}
             disabled={controlsLocked}
@@ -744,9 +744,9 @@ export function NightGuardSettingsSection({
           />
         </div>
 
-        <div className="rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#2E241C]">
+        <div className="rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5 sm:p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#2E241C] min-w-0 break-words">
               תזכורות Push דרך Google Calendar
             </span>
             {draft.google_calendar_event_id && (
@@ -794,13 +794,13 @@ export function NightGuardSettingsSection({
         </div>
       </div>
 
-      <div className="rounded-xl border border-[#D4A77A] bg-[#FBF4EA] p-3.5 space-y-3">
+      <div className="rounded-xl border border-[#D4A77A] bg-[#FBF4EA] p-2.5 sm:p-3.5 space-y-3">
         <div className="flex items-start gap-2">
           <Terminal
             className="h-4 w-4 shrink-0 text-[#6B4423] mt-0.5"
             aria-hidden="true"
           />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-[#2E241C]">
               התקנת מנעול Mac ל-Safari ולהרדמה אוטומטית
             </p>

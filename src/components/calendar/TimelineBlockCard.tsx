@@ -1,12 +1,15 @@
-import { Lock, Play, Sparkles, Trash2, X } from 'lucide-react';
+import { CalendarCheck2, GraduationCap, Lock, Play, Sparkles, Trash2, X } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
-import { HAT_META, TIER_META } from '../../lib/constants';
+import { HAT_META, SCHOOL_TASK_BLOCK_STYLE, TIER_META } from '../../lib/constants';
 import { formatTime24h } from '../../lib/dateUtils';
 import { HatBadge } from '../ui/HatBadge';
 import { SampleBadge } from '../ui/SampleBadge';
 
 interface TimelineBlockCardProps {
   event: CalendarEvent;
+  isSchoolTask?: boolean;
+  schoolPlanSummary?: string;
+  onOpenSchoolPlanner?: () => void;
   onStartFocus?: (taskId: string) => void;
   onUnschedule?: (taskId: string) => void;
   onDeleteManualEvent?: (eventId: string) => void;
@@ -19,6 +22,9 @@ function getEventDurationMinutes(startIso: string, endIso: string): number {
 
 export function TimelineBlockCard({
   event,
+  isSchoolTask = false,
+  schoolPlanSummary,
+  onOpenSchoolPlanner,
   onStartFocus,
   onUnschedule,
   onDeleteManualEvent,
@@ -26,6 +32,79 @@ export function TimelineBlockCard({
   const startLabel = formatTime24h(event.start);
   const endLabel = formatTime24h(event.end);
   const durationMinutes = getEventDurationMinutes(event.start, event.end);
+
+  if (isSchoolTask) {
+    const isManual = event.calendar_id === 'manual';
+    return (
+      <div
+        className={`rounded-xl border px-3.5 py-2.5 text-start transition-shadow hover:shadow-xs ${SCHOOL_TASK_BLOCK_STYLE.bgClass} ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            onClick={onOpenSchoolPlanner}
+            disabled={!onOpenSchoolPlanner}
+            aria-label={`תכנן שהייה: ${event.title}`}
+            className="min-h-11 min-w-0 flex-1 text-start cursor-pointer disabled:cursor-default focus:outline-none"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${SCHOOL_TASK_BLOCK_STYLE.badgeBgClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+              >
+                <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>שהייה – משימות בית ספר</span>
+              </span>
+              {event.is_sample && <SampleBadge />}
+              <span dir="ltr" className={`text-xs font-medium tabular-nums ${SCHOOL_TASK_BLOCK_STYLE.mutedTextClass}`}>
+                {startLabel}–{endLabel}
+              </span>
+            </div>
+
+            <p className="mt-1 text-sm font-bold text-[#1A3F41] leading-snug line-clamp-2 break-words">
+              {event.title}
+            </p>
+
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              <span className={SCHOOL_TASK_BLOCK_STYLE.mutedTextClass}>
+                <span dir="ltr" className="tabular-nums font-semibold">
+                  {durationMinutes}
+                </span>{' '}
+                דק&apos;
+              </span>
+              {schoolPlanSummary && (
+                <>
+                  <span aria-hidden="true">•</span>
+                  <span className="font-semibold text-[#1F5658]">
+                    {schoolPlanSummary}
+                  </span>
+                </>
+              )}
+              {onOpenSchoolPlanner && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-white/80 px-2 py-0.5 text-xs font-semibold text-[#1F5658]">
+                  <CalendarCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>תכנן שהייה</span>
+                </span>
+              )}
+            </div>
+          </button>
+
+          {isManual && onDeleteManualEvent && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteManualEvent(event.id);
+              }}
+              aria-label={`הסר חסימה ${event.title}`}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#1F5658] hover:bg-white/70 hover:text-[#B44332] transition-colors cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (
     event.source === 'google_external' ||

@@ -41,6 +41,7 @@ export function TaskFormModal({
   const [estimatedMinutes, setEstimatedMinutes] = useState(45);
   const [firstMicroStep, setFirstMicroStep] = useState('');
   const [doneDefinition, setDoneDefinition] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [includeInSprint, setIncludeInSprint] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export function TaskFormModal({
       setEstimatedMinutes(initialTask.estimated_minutes);
       setFirstMicroStep(initialTask.first_micro_step);
       setDoneDefinition(initialTask.done_definition);
+      setDueDate(initialTask.due_date ?? '');
       setIncludeInSprint(Boolean(initialTask.sprint_id));
       return;
     }
@@ -68,6 +70,7 @@ export function TaskFormModal({
     setEstimatedMinutes(defaultHat === 'home_errands' ? 20 : 45);
     setFirstMicroStep('');
     setDoneDefinition('');
+    setDueDate('');
     setIncludeInSprint(addToSprintByDefault);
   }, [isOpen, initialTask, defaultHat, defaultTier, addToSprintByDefault]);
 
@@ -97,6 +100,8 @@ export function TaskFormModal({
       ? (initialTask?.sprint_id ?? activeSprint?.id ?? null)
       : null;
 
+    const normalizedDueDate = dueDate.trim() || null;
+
     const basePayload = {
       title: trimmedTitle,
       hat,
@@ -106,6 +111,7 @@ export function TaskFormModal({
       first_micro_step: firstMicroStep.trim() || 'לפתוח את הקובץ ולהתחיל בצעד קטן',
       done_definition: doneDefinition.trim() || 'תוצר ראשוני מוכן ועומד בהגדרת 80%',
       sprint_id: targetSprintId,
+      due_date: normalizedDueDate,
     };
 
     setSaving(true);
@@ -238,6 +244,31 @@ export function TaskFormModal({
             ))}
             <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-full sm:w-24 min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
           </div>
+        </div>
+
+        <div className="min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label htmlFor="task-due-date" className="block text-xs font-bold text-[#2E241C]">
+              תאריך יעד (אופציונלי)
+            </label>
+            {dueDate && (
+              <button
+                type="button"
+                onClick={() => setDueDate('')}
+                className="inline-flex min-h-11 items-center -my-2.5 px-2 text-xs font-medium text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+              >
+                נקה תאריך
+              </button>
+            )}
+          </div>
+          <input
+            id="task-due-date"
+            type="date"
+            dir="ltr"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className={`${INPUT_CLS} tabular-nums`}
+          />
         </div>
 
         <div className="min-w-0">

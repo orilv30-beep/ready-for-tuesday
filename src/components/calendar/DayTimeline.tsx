@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarPlus } from 'lucide-react';
-import type { CalendarEvent } from '../../types';
-import { parseTimeToMinutes } from '../../lib/dateUtils';
+import type { CalendarEvent, SchoolTaskBlock, Task } from '../../types';
+import { formatTime24h, parseTimeToMinutes } from '../../lib/dateUtils';
+import {
+  findSchoolTaskBlockForEvent,
+  getSchoolPlanKey,
+  isSchoolTaskBlock,
+} from '../../lib/schoolTimeEngine';
 import {
   computeTimelineHours,
   getMsUntilNextMinute,
@@ -18,10 +23,15 @@ interface DayTimelineProps {
   morningPeakEnd: string;
   afternoonEnd: string;
   autoScrollToNow?: boolean;
+  schoolTaskKeywords?: readonly string[];
+  schoolBlocks?: readonly SchoolTaskBlock[];
+  schoolPlans?: Record<string, string[]>;
+  tasks?: readonly Task[];
   onAddBlock: () => void;
   onStartFocus?: (taskId: string) => void;
   onUnscheduleTask?: (taskId: string) => void;
   onDeleteManualEvent?: (eventId: string) => void;
+  onOpenSchoolPlanner?: (block: SchoolTaskBlock) => void;
 }
 
 function getHourFromIso(iso: string): number {
@@ -36,10 +46,15 @@ export function DayTimeline({
   morningPeakEnd,
   afternoonEnd,
   autoScrollToNow = true,
+  schoolTaskKeywords,
+  schoolBlocks = [],
+  schoolPlans = {},
+  tasks = [],
   onAddBlock,
   onStartFocus,
   onUnscheduleTask,
   onDeleteManualEvent,
+  onOpenSchoolPlanner,
 }: DayTimelineProps) {
   const [now, setNow] = useState<Date>(() => new Date());
   const nowLineRef = useRef<HTMLDivElement | null>(null);
@@ -200,15 +215,62 @@ export function DayTimeline({
 
               <div className="flex-1 min-w-0 space-y-2">
                 {hourEvents.length > 0 ? (
-                  hourEvents.map((ev) => (
-                    <TimelineBlockCard
-                      key={ev.id}
-                      event={ev}
-                      onStartFocus={onStartFocus}
-                      onUnschedule={onUnscheduleTask}
-                      onDeleteManualEvent={onDeleteManualEvent}
-                    />
-                  ))
+                  hourEvents.map((ev) => {
+                    const isSchool = isSchoolTaskBlock(ev, schoolTaskKeywords);
+                    const matchedBlock: SchoolTaskBlock | null = isSchool
+                      ? (findSchoolTaskBlockForEvent(ev, schoolBlocks) ?? {
+                          id: ev.id,
+                          date_iso: selectedDateIso,
+                          start: ev.start,
+                          end: ev.end,
+                          start_time: formatTime24h(ev.start),
+                          end_time: formatTime24h(ev.end),
+                          title: ev.title,
+                          minutes: Math.max(
+                            5,
+                            Math.round(
+                              (new Date(ev.end).getTime() -
+                                new Date(ev.start).getTime()) /
+                                60_000,
+                            ),
+                          ),
+                          source: ev.source,
+                        })
+                      : null;
+
+                    let planSummary: string | undefined;
+                    if (matchedBlock) {
+                      const planKey = getSchoolPlanKey(
+                        matchedBlock.date_iso,
+                        matchedBlock.id,
+                      );
+                      const ids = schoolPlans[planKey] ?? [];
+                      if (ids.length > 0) {
+                        const mins = ids.reduce((sum, id) => {
+                          const found = tasks.find((t) => t.id === id);
+                          return sum + (found ? found.estimated_minutes : 0);
+                        }, 0);
+                        planSummary = `תוכננו ${mins}/${matchedBlock.minutes} דק'`;
+                      }
+                    }
+
+                    return (
+                      <TimelineBlockCard
+                        key={ev.id}
+                        event={ev}
+                        isSchoolTask={isSchool}
+                        schoolPlanSummary={planSummary}
+                        onOpenSchoolPlanner={
+                          matchedBlock && onOpenSchoolPlanner
+                            ? () => onOpenSchoolPlanner(matchedBlock)
+                            : undefined
+                        }
+                        onStartFocus={onStartFocus}
+                        onUnschedule={onUnscheduleTask}
+                        onDeleteManualEvent={onDeleteManualEvent}
+                      />
+                    );
+                  })
                 ) : (
                   <div className="min-h-6 flex items-center">
                     <div className="w-full border-b border-dashed border-[#E2D6C5]/75" />

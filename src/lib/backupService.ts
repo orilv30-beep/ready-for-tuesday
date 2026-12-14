@@ -47,6 +47,7 @@ export interface BackupSummary {
   externalEventsCount: number;
   customBankItemsCount: number;
   hiddenBankItemsCount: number;
+  schoolPlansCount: number;
   hasActiveSprint: boolean;
 }
 
@@ -102,6 +103,9 @@ export function summarizeBackupPayload(payload: BackupPayload): BackupSummary {
     externalEventsCount: snapshot.externalEvents.length,
     customBankItemsCount: snapshot.taskBank?.customItems.length ?? 0,
     hiddenBankItemsCount: snapshot.taskBank?.hiddenBuiltinIds.length ?? 0,
+    schoolPlansCount: snapshot.schoolPlans
+      ? Object.values(snapshot.schoolPlans).filter((ids) => ids.length > 0).length
+      : 0,
     hasActiveSprint: snapshot.activeSprint !== null,
   };
 }

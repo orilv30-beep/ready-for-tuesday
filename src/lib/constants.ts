@@ -223,6 +223,27 @@ export function cloneDefaultNotificationSettings(): NotificationSettings {
   return { ...DEFAULT_NOTIFICATION_SETTINGS };
 }
 
+export const DEFAULT_SCHOOL_TASK_KEYWORDS: readonly string[] = [
+  'שהייה',
+  'שעת שהייה',
+  'הכנת חומרים',
+  'הכנה',
+  'בניית חומרים',
+  'תכנון',
+];
+
+export function cloneDefaultSchoolTaskKeywords(): string[] {
+  return [...DEFAULT_SCHOOL_TASK_KEYWORDS];
+}
+
+export const SCHOOL_TASK_BLOCK_STYLE = {
+  bgClass: 'bg-[#E1F0F0]',
+  borderClass: 'border-[#7FB2B3]',
+  textClass: 'text-[#1F5658]',
+  badgeBgClass: 'bg-[#CBE4E4]',
+  mutedTextClass: 'text-[#396B6D]',
+} as const;
+
 export const DEFAULT_SETTINGS: UserSettings = {
   user_id: DEFAULT_USER_ID,
   morning_peak_start: '08:30',
@@ -239,6 +260,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   midweek_min_pocket_minutes: 20,
   night_guard: cloneDefaultNightGuardSettings(),
   notifications: cloneDefaultNotificationSettings(),
+  school_task_keywords: cloneDefaultSchoolTaskKeywords(),
 };
 
 export const HAT_ORDER: readonly HatType[] = [

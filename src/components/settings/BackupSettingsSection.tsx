@@ -274,6 +274,14 @@ export function BackupSettingsSection({
                     מוסתרות
                   </li>
                 )}
+                {pendingImport.summary.schoolPlansCount > 0 && (
+                  <li>
+                    תוכניות שהייה:{' '}
+                    <strong dir="ltr" className="tabular-nums text-[#2E241C]">
+                      {pendingImport.summary.schoolPlansCount}
+                    </strong>
+                  </li>
+                )}
               </ul>
             </div>
           </div>

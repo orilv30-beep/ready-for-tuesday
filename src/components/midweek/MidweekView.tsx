@@ -2,16 +2,24 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
   Calendar,
+  CalendarCheck2,
   CalendarClock,
+  GraduationCap,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import type { AppTab, MidweekDayKey, WeeklySchedule } from '../../types';
+import type {
+  AppTab,
+  MidweekDayKey,
+  SchoolTaskBlock,
+  WeeklySchedule,
+} from '../../types';
 import {
   cloneWeeklySchedule,
   DEFAULT_SETTINGS,
   MIDWEEK_DAY_SHORT_LABELS,
+  SCHOOL_TASK_BLOCK_STYLE,
 } from '../../lib/constants';
 import {
   formatLastUpdatedHebrew,
@@ -30,7 +38,9 @@ import {
   getMidweekDefaultPickupLabel,
   validateWeeklySchedule,
 } from '../../lib/scheduleEngine';
+import { getSchoolTaskBlocksForDate } from '../../lib/schoolTimeEngine';
 import { useSprint } from '../../store/SprintContext';
+import { SchoolTimePlanner } from '../school/SchoolTimePlanner';
 import { WeeklyScheduleEditor } from '../settings/WeeklyScheduleEditor';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
@@ -56,6 +66,7 @@ export function MidweekView({
     activeSprint,
     tasks,
     externalEvents,
+    schoolPlans,
     calendarSync,
     isGoogleCalendarConfigured,
     actionError,
@@ -78,6 +89,7 @@ export function MidweekView({
   );
   const [hoursOpen, setHoursOpen] = useState(false);
   const [taskBankOpen, setTaskBankOpen] = useState(false);
+  const [plannerBlock, setPlannerBlock] = useState<SchoolTaskBlock | null>(null);
 
   const minPocketDefault =
     settings.midweek_min_pocket_minutes ??
@@ -116,6 +128,28 @@ export function MidweekView({
 
   const activeDayPlan =
     dayPlans.find((d) => d.day_key === selectedDay) ?? dayPlans[0];
+
+  const schoolBlocksByDay = useMemo(() => {
+    const map: Record<string, SchoolTaskBlock[]> = {};
+    for (const plan of dayPlans) {
+      map[plan.day_key] = getSchoolTaskBlocksForDate(
+        plan.date_iso,
+        settings,
+        externalEvents,
+      );
+    }
+    return map;
+  }, [dayPlans, settings, externalEvents]);
+
+  const totalSchoolBlocksCount = useMemo(
+    () =>
+      Object.values(schoolBlocksByDay).reduce((sum, list) => sum + list.length, 0),
+    [schoolBlocksByDay],
+  );
+
+  const activeDaySchoolBlocks = activeDayPlan
+    ? (schoolBlocksByDay[activeDayPlan.day_key] ?? [])
+    : [];
 
   const openUnscheduledTasks = useMemo(() => {
     const midweekDates = new Set(
@@ -298,7 +332,7 @@ export function MidweekView({
         )}
       </Card>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Card variant="default" padding="sm">
           <p className="text-xs font-medium text-[#8C7D70]">
             זמן פנוי ביום (ג׳–ו׳)
@@ -311,6 +345,41 @@ export function MidweekView({
               {summary.pockets_count}
             </span>{' '}
             חלונות יום זוהו
+          </p>
+        </Card>
+
+        <Card
+          variant="default"
+          padding="sm"
+          className={
+            summary.total_school_task_minutes > 0
+              ? `border ${SCHOOL_TASK_BLOCK_STYLE.borderClass} bg-[#F2FAFA]`
+              : ''
+          }
+        >
+          <div className="flex items-center gap-1.5">
+            <GraduationCap
+              className={`h-3.5 w-3.5 shrink-0 ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+              aria-hidden="true"
+            />
+            <p className={`text-xs font-medium ${SCHOOL_TASK_BLOCK_STYLE.mutedTextClass}`}>
+              שהייה – משימות בית ספר (ג׳–ו׳)
+            </p>
+          </div>
+          <p className={`mt-1 text-base sm:text-lg font-bold ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}>
+            {formatMinutesAsHoursHebrew(summary.total_school_task_minutes)}
+          </p>
+          <p className="text-xs text-[#5E5045]">
+            {totalSchoolBlocksCount > 0 ? (
+              <>
+                <span dir="ltr" className="tabular-nums font-semibold">
+                  {totalSchoolBlocksCount}
+                </span>{' '}
+                {totalSchoolBlocksCount === 1 ? 'בלוק שהייה' : 'בלוקי שהייה'} (נספר בנפרד מפנוי)
+              </>
+            ) : (
+              'לא זוהו שעות שהייה השבוע'
+            )}
           </p>
         </Card>
 
@@ -401,14 +470,26 @@ export function MidweekView({
                   סה&quot;כ {formatMinutesAsHoursHebrew(activeDayPlan.total_free_minutes)}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setTaskBankOpen(true)}
-                className="min-h-11 sm:min-h-9 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#6B4423] hover:bg-[#F3EBDC] underline-offset-4 hover:underline cursor-pointer shrink-0"
-              >
-                <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>מבנק המשימות</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {activeDaySchoolBlocks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPlannerBlock(activeDaySchoolBlocks[0]!)}
+                    className={`min-h-11 sm:min-h-9 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${SCHOOL_TASK_BLOCK_STYLE.bgClass} ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass} hover:bg-[#D2E8E8]`}
+                  >
+                    <CalendarCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>תכנן שהייה</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTaskBankOpen(true)}
+                  className="min-h-11 sm:min-h-9 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#6B4423] hover:bg-[#F3EBDC] underline-offset-4 hover:underline cursor-pointer shrink-0"
+                >
+                  <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>מבנק המשימות</span>
+                </button>
+              </div>
             </div>
 
             {activeDayPlan.free_pockets.length === 0 ? (
@@ -462,6 +543,11 @@ export function MidweekView({
           <div className="lg:col-span-5 min-w-0 lg:sticky lg:top-20">
             <MidweekDayScheduleCard
               dayPlan={activeDayPlan}
+              schoolBlocks={activeDaySchoolBlocks}
+              schoolPlans={schoolPlans}
+              tasks={tasks}
+              schoolTaskKeywords={settings.school_task_keywords}
+              onOpenSchoolPlanner={setPlannerBlock}
               onStartFocus={onStartFocus}
               onToggleDone={(taskId) => void toggleTaskDone(taskId)}
               onUnscheduleTask={(taskId) => void unscheduleTaskBlock(taskId)}
@@ -475,6 +561,12 @@ export function MidweekView({
       <TaskBankModal
         isOpen={taskBankOpen}
         onClose={() => setTaskBankOpen(false)}
+      />
+
+      <SchoolTimePlanner
+        block={plannerBlock}
+        onClose={() => setPlannerBlock(null)}
+        onStartFocus={onStartFocus}
       />
     </section>
   );

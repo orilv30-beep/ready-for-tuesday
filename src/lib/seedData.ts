@@ -2,6 +2,7 @@ import type { AppSnapshot, NightLogEntry } from '../types';
 import {
   cloneDefaultNightGuardSettings,
   cloneDefaultNotificationSettings,
+  cloneDefaultSchoolTaskKeywords,
   cloneDefaultWeeklySchedule,
   DEFAULT_SETTINGS,
   DEFAULT_USER_ID,
@@ -61,6 +62,7 @@ export function createEmptySnapshot(): AppSnapshot {
       weekly_schedule: cloneDefaultWeeklySchedule(),
       night_guard: cloneDefaultNightGuardSettings(),
       notifications: cloneDefaultNotificationSettings(),
+      school_task_keywords: cloneDefaultSchoolTaskKeywords(),
     },
     activeSprint: null,
     tasks: [],
@@ -71,6 +73,7 @@ export function createEmptySnapshot(): AppSnapshot {
     externalEvents: [],
     nightLogs: [],
     taskBank: createEmptyTaskBank(),
+    schoolPlans: {},
   };
 }
 
@@ -87,6 +90,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
       weekly_schedule: cloneDefaultWeeklySchedule(),
       night_guard: cloneDefaultNightGuardSettings(),
       notifications: cloneDefaultNotificationSettings(),
+      school_task_keywords: cloneDefaultSchoolTaskKeywords(),
     },
     activeSprint: {
       id: sprintId,
@@ -394,6 +398,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
     externalEvents: [],
     nightLogs: buildExampleNightLogs(),
     taskBank: createEmptyTaskBank(),
+    schoolPlans: {},
   };
 }
 
@@ -462,6 +467,16 @@ export function removeSampleDataFromSnapshot(snapshot: AppSnapshot): AppSnapshot
     }
   }
 
+  const nextSchoolPlans: Record<string, string[]> = {};
+  if (snapshot.schoolPlans) {
+    for (const [key, taskIds] of Object.entries(snapshot.schoolPlans)) {
+      const filteredIds = taskIds.filter((id) => !sampleTaskIds.has(id));
+      if (filteredIds.length > 0) {
+        nextSchoolPlans[key] = filteredIds;
+      }
+    }
+  }
+
   return {
     ...snapshot,
     activeSprint: nextActiveSprint,
@@ -473,5 +488,6 @@ export function removeSampleDataFromSnapshot(snapshot: AppSnapshot): AppSnapshot
     externalEvents: remainingExternalEvents,
     nightLogs: remainingNightLogs,
     taskBank: normalizeTaskBankState(snapshot.taskBank),
+    schoolPlans: nextSchoolPlans,
   };
 }

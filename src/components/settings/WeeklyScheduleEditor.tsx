@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarClock, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, GraduationCap, Plus, Trash2 } from 'lucide-react';
 import type {
   DaySchedule,
   FixedRecurringEvent,
@@ -8,6 +8,7 @@ import type {
 } from '../../types';
 import {
   PICKUP_BLOCK_DURATION_MINUTES,
+  SCHOOL_TASK_BLOCK_STYLE,
   WEEKDAY_FULL_LABELS,
   WORK_WEEKDAY_ORDER,
 } from '../../lib/constants';
@@ -25,6 +26,7 @@ interface DraftFixedEvent {
   title: string;
   start: string;
   end: string;
+  is_school_task_time: boolean;
 }
 
 function createFixedEventId(dayKey: WeekdayKey): string {
@@ -48,6 +50,7 @@ export function WeeklyScheduleEditor({
     title: '',
     start: '16:30',
     end: '18:00',
+    is_school_task_time: false,
   });
   const [eventError, setEventError] = useState<string | null>(null);
 
@@ -68,7 +71,12 @@ export function WeeklyScheduleEditor({
       return;
     }
     setAddingForDay(dayKey);
-    setDraftEvent({ title: '', start: '16:30', end: '18:00' });
+    setDraftEvent({
+      title: '',
+      start: '16:30',
+      end: '18:00',
+      is_school_task_time: false,
+    });
     setEventError(null);
   };
 
@@ -88,6 +96,7 @@ export function WeeklyScheduleEditor({
       title,
       start: draftEvent.start,
       end: draftEvent.end,
+      ...(draftEvent.is_school_task_time ? { is_school_task_time: true } : {}),
     };
 
     updateDay(dayKey, (prev) => ({
@@ -98,8 +107,31 @@ export function WeeklyScheduleEditor({
     }));
 
     setAddingForDay(null);
-    setDraftEvent({ title: '', start: '16:30', end: '18:00' });
+    setDraftEvent({
+      title: '',
+      start: '16:30',
+      end: '18:00',
+      is_school_task_time: false,
+    });
     setEventError(null);
+  };
+
+  const handleToggleFixedEventSchoolTime = (
+    dayKey: WeekdayKey,
+    eventId: string,
+    checked: boolean,
+  ) => {
+    updateDay(dayKey, (prev) => ({
+      ...prev,
+      fixed_events: prev.fixed_events.map((ev) => {
+        if (ev.id !== eventId) return ev;
+        if (checked) {
+          return { ...ev, is_school_task_time: true };
+        }
+        const { is_school_task_time: _removed, ...rest } = ev;
+        return rest;
+      }),
+    }));
   };
 
   const handleRemoveFixedEvent = (dayKey: WeekdayKey, eventId: string) => {
@@ -326,27 +358,53 @@ export function WeeklyScheduleEditor({
                     {day.fixed_events.map((ev) => (
                       <div
                         key={ev.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-2 text-xs"
+                        className="rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-2 text-xs space-y-1.5"
                       >
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-                          <span className="font-semibold text-[#2E241C] min-w-0 break-words">
-                            {ev.title}
-                          </span>
-                          <span
-                            dir="ltr"
-                            className="tabular-nums text-[#5E5045] whitespace-nowrap"
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                            <span className="font-semibold text-[#2E241C] min-w-0 break-words">
+                              {ev.title}
+                            </span>
+                            <span
+                              dir="ltr"
+                              className="tabular-nums text-[#5E5045] whitespace-nowrap"
+                            >
+                              ({ev.start}–{ev.end})
+                            </span>
+                            {ev.is_school_task_time && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${SCHOOL_TASK_BLOCK_STYLE.bgClass} ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+                              >
+                                <GraduationCap className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>שהייה</span>
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFixedEvent(dayKey, ev.id)}
+                            aria-label={`הסר אירוע קבוע ${ev.title} מ${dayLabel}`}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-white hover:text-[#B44332] transition-colors cursor-pointer shrink-0"
                           >
-                            ({ev.start}–{ev.end})
-                          </span>
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFixedEvent(dayKey, ev.id)}
-                          aria-label={`הסר אירוע קבוע ${ev.title} מ${dayLabel}`}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-white hover:text-[#B44332] transition-colors cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+
+                        <label className="inline-flex min-h-11 items-center gap-2 text-xs text-[#5E5045] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(ev.is_school_task_time)}
+                            onChange={(e) =>
+                              handleToggleFixedEventSchoolTime(
+                                dayKey,
+                                ev.id,
+                                e.target.checked,
+                              )
+                            }
+                            className="h-4 w-4 rounded accent-[#2B6E70] shrink-0"
+                          />
+                          <span>שהייה (זמן משימות בבית הספר)</span>
+                        </label>
                       </div>
                     ))}
                   </div>
@@ -426,6 +484,20 @@ export function WeeklyScheduleEditor({
                         />
                       </label>
                     </div>
+                    <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[#EAE0D2] bg-white px-2.5 py-1.5 text-xs font-medium text-[#2E241C] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={draftEvent.is_school_task_time}
+                        onChange={(e) =>
+                          setDraftEvent((prev) => ({
+                            ...prev,
+                            is_school_task_time: e.target.checked,
+                          }))
+                        }
+                        className="h-4 w-4 rounded accent-[#2B6E70] shrink-0"
+                      />
+                      <span>שהייה (זמן משימות בבית הספר)</span>
+                    </label>
                     <div className="flex justify-end gap-2">
                       <Button
                         variant="ghost"

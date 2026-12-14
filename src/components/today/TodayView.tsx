@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarCheck2,
   CalendarClock,
@@ -15,13 +15,23 @@ import { useNightGuardStatus } from '../../hooks/useNightGuardStatus';
 import { formatLastUpdatedHebrew, isMidweekDay } from '../../lib/dateUtils';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
 import { getWeekNightSummary } from '../../lib/nightGuardEngine';
+import {
+  getNowSchoolSuggestion,
+  getSchoolTaskBlocksForDate,
+  type NowSchoolSuggestion,
+} from '../../lib/schoolTimeEngine';
+import { getVisibleBankItems } from '../../lib/taskBankEngine';
+import { getLocalDateIso, getMsUntilNextMinute } from '../../lib/timelineUtils';
 import { useSprint } from '../../store/SprintContext';
-import type { AppTab, Task } from '../../types';
+import type { AppTab, SchoolTaskBlock, Task } from '../../types';
 import { CalendarView } from '../calendar/CalendarView';
 import { ClearSampleDataModal } from '../modals/ClearSampleDataModal';
 import { ObligationOverrideModal } from '../modals/ObligationOverrideModal';
 import { TaskFormModal } from '../modals/TaskFormModal';
 import { NightGuardCard } from '../night/NightGuardCard';
+import { NowSchoolHeroCard } from '../school/NowSchoolHeroCard';
+import { SchoolTimePlanner } from '../school/SchoolTimePlanner';
+import { TodaySchoolTimeCard } from '../school/TodaySchoolTimeCard';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -67,7 +77,11 @@ export function TodayView({
     activeSprint,
     tasks,
     parkingLot,
+    activeFocusSession,
+    externalEvents,
     nightLogs,
+    taskBank,
+    schoolPlans,
     calendarSync,
     progress,
     activeTask,
@@ -88,6 +102,8 @@ export function TodayView({
     loadExampleSprint,
     clearSampleData,
     resetAllData,
+    addBankItemToTasks,
+    addToSchoolPlan,
   } = useSprint();
 
   const nightGuard = useNightGuardStatus();
@@ -96,12 +112,87 @@ export function TodayView({
   const [addTaskModalOpen, setAddTaskModalOpen] = useState(false);
   const [clearSampleModalOpen, setClearSampleModalOpen] = useState(false);
   const [reconnectingCalendar, setReconnectingCalendar] = useState(false);
+  const [plannerBlock, setPlannerBlock] = useState<SchoolTaskBlock | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    let timeoutId: number | undefined;
+    const tick = () => {
+      const current = new Date();
+      setNow(current);
+      timeoutId = window.setTimeout(tick, getMsUntilNextMinute(current));
+    };
+    timeoutId = window.setTimeout(tick, getMsUntilNextMinute(new Date()));
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   const nightSummary = useMemo(
     () => getWeekNightSummary(nightLogs, settings.night_guard.active_days),
     [nightLogs, settings.night_guard.active_days],
   );
-  const midweek = useMemo(() => isMidweekDay(), []);
+  const midweek = useMemo(() => isMidweekDay(now), [now]);
+
+  const todayLocalDateIso = getLocalDateIso(now);
+  const todaySchoolBlocks = useMemo(
+    () => getSchoolTaskBlocksForDate(todayLocalDateIso, settings, externalEvents),
+    [todayLocalDateIso, settings, externalEvents],
+  );
+  const visibleSchoolBankItems = useMemo(
+    () => getVisibleBankItems(taskBank, { category: 'school' }),
+    [taskBank],
+  );
+  const nowSchoolSuggestion = useMemo(
+    () =>
+      getNowSchoolSuggestion({
+        now,
+        settings,
+        externalEvents,
+        tasks,
+        bankItems: visibleSchoolBankItems,
+        schoolPlans,
+        activeFocusSession,
+      }),
+    [
+      now,
+      settings,
+      externalEvents,
+      tasks,
+      visibleSchoolBankItems,
+      schoolPlans,
+      activeFocusSession,
+    ],
+  );
+
+  const handleAcceptAndStartSchoolSuggestion = async (
+    current: NowSchoolSuggestion,
+  ) => {
+    const suggestion = current.suggestion;
+    if (!suggestion) {
+      setPlannerBlock(current.block);
+      return;
+    }
+    let taskId = suggestion.id;
+    if (suggestion.kind === 'bank' && suggestion.bankItem) {
+      const created = await addBankItemToTasks(
+        suggestion.bankItem,
+        suggestion.minutes,
+      );
+      taskId = created.id;
+    }
+    await addToSchoolPlan(current.planKey, taskId);
+    onStartFocus(taskId);
+  };
 
   if (asyncState.status === 'loading' || asyncState.status === 'idle') {
     return <LoadingSkeleton variant="today" />;
@@ -208,6 +299,14 @@ export function TodayView({
         )}
 
         {/* FIRST ON SCREEN: What to do now / Clear CTA above Night Guard, streak, and parking lot */}
+        {nowSchoolSuggestion ? (
+          <NowSchoolHeroCard
+            nowSuggestion={nowSchoolSuggestion}
+            onStartTask={onStartFocus}
+            onAcceptAndStart={handleAcceptAndStartSchoolSuggestion}
+            onOpenPlanner={setPlannerBlock}
+          />
+        ) : (
         <section aria-label="מה עושים עכשיו" className="text-start">
           <Card variant="wood" padding="md" className="space-y-3.5">
             <div className="flex items-start gap-3">
@@ -272,6 +371,14 @@ export function TodayView({
             </div>
           </Card>
         </section>
+        )}
+
+        <TodaySchoolTimeCard
+          blocks={todaySchoolBlocks}
+          schoolPlans={schoolPlans}
+          tasks={tasks}
+          onOpenPlanner={setPlannerBlock}
+        />
 
         {sampleDataBanner}
 
@@ -342,6 +449,12 @@ export function TodayView({
           onClose={() => setClearSampleModalOpen(false)}
           onConfirm={clearSampleData}
         />
+
+        <SchoolTimePlanner
+          block={plannerBlock}
+          onClose={() => setPlannerBlock(null)}
+          onStartFocus={onStartFocus}
+        />
       </div>
     );
   }
@@ -372,7 +485,14 @@ export function TodayView({
   const mainContent = (
     <div className="space-y-5">
       {/* FIRST ON SCREEN: Active task hero card OR clear "what to do now" CTA */}
-      {activeTask ? (
+      {nowSchoolSuggestion ? (
+        <NowSchoolHeroCard
+          nowSuggestion={nowSchoolSuggestion}
+          onStartTask={onStartFocus}
+          onAcceptAndStart={handleAcceptAndStartSchoolSuggestion}
+          onOpenPlanner={setPlannerBlock}
+        />
+      ) : activeTask ? (
         <ActiveTaskHeroCard
           task={activeTask}
           morningPeakStart={settings.morning_peak_start}
@@ -439,6 +559,13 @@ export function TodayView({
       )}
 
       {sampleDataBanner}
+
+      <TodaySchoolTimeCard
+        blocks={todaySchoolBlocks}
+        schoolPlans={schoolPlans}
+        tasks={tasks}
+        onOpenPlanner={setPlannerBlock}
+      />
 
       {nightGuard.status.phase === 'warning' && !nightGuard.todayLog && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4A77A] bg-[#FBF4EA] px-4 py-3 text-start">
@@ -578,6 +705,12 @@ export function TodayView({
         isOpen={clearSampleModalOpen}
         onClose={() => setClearSampleModalOpen(false)}
         onConfirm={clearSampleData}
+      />
+
+      <SchoolTimePlanner
+        block={plannerBlock}
+        onClose={() => setPlannerBlock(null)}
+        onStartFocus={onStartFocus}
       />
     </div>
   );

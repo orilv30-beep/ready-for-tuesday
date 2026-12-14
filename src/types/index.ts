@@ -49,6 +49,7 @@ export interface FixedRecurringEvent {
   title: string;
   start: string;
   end: string;
+  is_school_task_time?: boolean;
 }
 
 /** בלוק בית ספר יומי (ניתן לכיבוי בימי סטודיו/חופש) */
@@ -192,6 +193,7 @@ export interface UserSettings {
   midweek_min_pocket_minutes?: number;
   night_guard: NightGuardSettings;
   notifications: NotificationSettings;
+  school_task_keywords?: string[];
 }
 
 /** ספרינט שבועי (WeeklySprint) */
@@ -227,6 +229,8 @@ export interface Task {
   google_event_id: string | null;
   created_at: string;
   updated_at: string;
+  due_date?: string | null;
+  class_tag?: string;
   is_sample?: boolean;
 }
 
@@ -242,6 +246,8 @@ export interface CreateTaskInput {
   sprint_id?: string | null;
   scheduled_start?: string | null;
   scheduled_end?: string | null;
+  due_date?: string | null;
+  class_tag?: string;
 }
 
 /** קלט לעדכון משימה קיימת */
@@ -300,6 +306,7 @@ export interface CalendarEvent {
   hat?: HatType;
   tier?: TaskTier;
   is_anchor?: boolean;
+  is_school_task_time?: boolean;
   is_sample?: boolean;
 }
 
@@ -399,6 +406,7 @@ export interface AppSnapshot {
   externalEvents: CalendarEvent[];
   nightLogs: NightLogEntry[];
   taskBank?: TaskBankState;
+  schoolPlans?: Record<string, string[]>;
 }
 
 export interface DataRepository {
@@ -449,14 +457,29 @@ export interface MidweekDayPlan {
   scheduled_tasks: Task[];
   free_pockets: MidweekPocket[];
   total_free_minutes: number;
+  school_task_minutes: number;
 }
 
 /** סיכום חלונות ומוכנות להמשך השבוע */
 export interface MidweekSummary {
   total_free_minutes: number;
+  total_school_task_minutes: number;
   pockets_count: number;
   scheduled_tasks_count: number;
   scheduled_minutes: number;
   open_next_week_tasks_count: number;
   completed_buffer_count: number;
+}
+
+/** בלוק שהייה (זמן משימות בבית הספר) שזוהה ביום נתון */
+export interface SchoolTaskBlock {
+  id: string;
+  date_iso: string;
+  start: string;
+  end: string;
+  start_time: string;
+  end_time: string;
+  title: string;
+  minutes: number;
+  source: CalendarEvent['source'];
 }

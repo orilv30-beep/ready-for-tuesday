@@ -24,6 +24,7 @@ import {
   buildScheduleBusyEventsForDate,
   getDaySchedule,
 } from './scheduleEngine';
+import { calculateSchoolTaskMinutes } from './schoolTimeEngine';
 
 interface MinuteInterval {
   start: number;
@@ -137,6 +138,12 @@ export function detectMidweekDayPlans(params: {
           new Date(b.scheduled_start!).getTime(),
       );
 
+    const schoolTaskMinutes = calculateSchoolTaskMinutes(
+      dateIso,
+      settings,
+      externalEvents,
+    );
+
     if (winEndMin <= winStartMin) {
       return {
         day_key: dayKey,
@@ -148,6 +155,7 @@ export function detectMidweekDayPlans(params: {
         scheduled_tasks: scheduledTasks,
         free_pockets: [],
         total_free_minutes: 0,
+        school_task_minutes: schoolTaskMinutes,
       };
     }
 
@@ -218,6 +226,7 @@ export function detectMidweekDayPlans(params: {
       scheduled_tasks: scheduledTasks,
       free_pockets: pockets,
       total_free_minutes: totalFreeMinutes,
+      school_task_minutes: schoolTaskMinutes,
     };
   });
 }
@@ -335,6 +344,10 @@ export function calculateMidweekSummary(
     (sum, day) => sum + day.total_free_minutes,
     0,
   );
+  const totalSchoolTaskMinutes = dayPlans.reduce(
+    (sum, day) => sum + (day.school_task_minutes ?? 0),
+    0,
+  );
   const pocketsCount = dayPlans.reduce(
     (sum, day) => sum + day.free_pockets.length,
     0,
@@ -371,6 +384,7 @@ export function calculateMidweekSummary(
 
   return {
     total_free_minutes: totalFreeMinutes,
+    total_school_task_minutes: totalSchoolTaskMinutes,
     pockets_count: pocketsCount,
     scheduled_tasks_count: scheduledTasksCount,
     scheduled_minutes: scheduledMinutes,

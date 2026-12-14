@@ -168,6 +168,8 @@ export function bankItemToCreateTaskInput(
     sprint_id?: string | null;
     scheduled_start?: string | null;
     scheduled_end?: string | null;
+    due_date?: string | null;
+    class_tag?: string;
   },
 ): CreateTaskInput {
   const isErrand = item.hat === 'home_errands' || item.tier === 'errand';
@@ -178,6 +180,7 @@ export function bankItemToCreateTaskInput(
   const estimatedMinutes = clampBankMinutes(
     overrides?.estimated_minutes ?? item.estimated_minutes,
   );
+  const classTag = overrides?.class_tag?.trim();
 
   return {
     title: item.title.trim(),
@@ -190,6 +193,7 @@ export function bankItemToCreateTaskInput(
       item.first_micro_step.trim() ||
       'לפתוח את הקובץ או החומר הרלוונטי ולהתחיל בצעד קטן',
     estimated_minutes: estimatedMinutes,
+    ...(classTag ? { class_tag: classTag } : {}),
     ...(overrides?.sprint_id !== undefined
       ? { sprint_id: overrides.sprint_id }
       : {}),
@@ -198,6 +202,9 @@ export function bankItemToCreateTaskInput(
       : {}),
     ...(overrides?.scheduled_end !== undefined
       ? { scheduled_end: overrides.scheduled_end }
+      : {}),
+    ...(overrides?.due_date !== undefined
+      ? { due_date: overrides.due_date }
       : {}),
   };
 }

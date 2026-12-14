@@ -27,6 +27,7 @@ import type {
 import {
   cloneDefaultNightGuardSettings,
   cloneDefaultNotificationSettings,
+  cloneDefaultSchoolTaskKeywords,
   DEFAULT_NIGHT_GUARD_SETTINGS,
   DEFAULT_NOTIFICATION_SETTINGS,
   DEFAULT_SETTINGS,
@@ -239,6 +240,25 @@ function isFocusOutcome(value: unknown): value is FocusOutcome {
 }
 
 const HHMM_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function normalizeSchoolKeywordsSetting(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return cloneDefaultSchoolTaskKeywords();
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (!isString(item)) continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
 
 function validateNotificationSettingsObject(
   raw: unknown,
@@ -307,6 +327,9 @@ export function validateSettings(raw: unknown): UserSettings | null {
   }
 
   const weeklySchedule = normalizeWeeklySchedule(raw.weekly_schedule);
+  const schoolTaskKeywords = normalizeSchoolKeywordsSetting(
+    raw.school_task_keywords,
+  );
 
   return {
     user_id: raw.user_id,
@@ -334,6 +357,7 @@ export function validateSettings(raw: unknown): UserSettings | null {
       : DEFAULT_SETTINGS.midweek_min_pocket_minutes,
     night_guard: nightGuard,
     notifications,
+    school_task_keywords: schoolTaskKeywords,
   };
 }
 
@@ -405,6 +429,16 @@ function validateTask(raw: unknown): Task | null {
     : raw.id.startsWith('task-ex-')
       ? true
       : undefined;
+  const dueDate =
+    raw.due_date === null
+      ? null
+      : isString(raw.due_date) && ISO_DATE_REGEX.test(raw.due_date.trim())
+        ? raw.due_date.trim()
+        : undefined;
+  const classTag =
+    isString(raw.class_tag) && raw.class_tag.trim().length > 0
+      ? raw.class_tag.trim()
+      : undefined;
   return {
     id: raw.id,
     user_id: raw.user_id,
@@ -424,6 +458,8 @@ function validateTask(raw: unknown): Task | null {
     google_event_id: raw.google_event_id,
     created_at: raw.created_at,
     updated_at: raw.updated_at,
+    ...(dueDate !== undefined ? { due_date: dueDate } : {}),
+    ...(classTag !== undefined ? { class_tag: classTag } : {}),
     ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
@@ -585,6 +621,9 @@ function validateCalendarEvent(raw: unknown): CalendarEvent | null {
     hat: isHatType(raw.hat) ? raw.hat : undefined,
     tier: isTaskTier(raw.tier) ? raw.tier : undefined,
     is_anchor: isBoolean(raw.is_anchor) ? raw.is_anchor : undefined,
+    ...(isBoolean(raw.is_school_task_time)
+      ? { is_school_task_time: raw.is_school_task_time }
+      : {}),
     ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
@@ -655,6 +694,38 @@ function validateTaskBankState(raw: unknown): TaskBankState | null {
   };
 }
 
+function validateSchoolPlans(raw: unknown): Record<string, string[]> | null {
+  if (raw === undefined || raw === null) {
+    return {};
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const result: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const trimmedKey = key.trim();
+    if (!trimmedKey || !Array.isArray(value)) {
+      return null;
+    }
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    for (const item of value) {
+      if (!isString(item) || item.trim().length === 0) {
+        return null;
+      }
+      const trimmedId = item.trim();
+      if (!seen.has(trimmedId)) {
+        seen.add(trimmedId);
+        ids.push(trimmedId);
+      }
+    }
+    if (ids.length > 0) {
+      result[trimmedKey] = ids;
+    }
+  }
+  return result;
+}
+
 function validateArray<T>(
   raw: unknown,
   validator: (item: unknown) => T | null,
@@ -703,6 +774,7 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
       : validateArray(raw.nightLogs, validateNightLogEntry);
 
   const taskBank = validateTaskBankState(raw.taskBank);
+  const schoolPlans = validateSchoolPlans(raw.schoolPlans);
 
   let activeFocusSession: FocusSession | null = null;
   if (raw.activeFocusSession !== null && raw.activeFocusSession !== undefined) {
@@ -719,7 +791,8 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
     !focusSessions ||
     !externalEvents ||
     !nightLogs ||
-    !taskBank
+    !taskBank ||
+    !schoolPlans
   ) {
     return null;
   }
@@ -735,6 +808,7 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
     externalEvents,
     nightLogs,
     taskBank,
+    schoolPlans,
   };
 }
 

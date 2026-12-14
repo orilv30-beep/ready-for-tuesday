@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   cloneDefaultNotificationSettings,
+  cloneDefaultSchoolTaskKeywords,
   cloneWeeklySchedule,
   DEFAULT_SETTINGS,
   ERRANDS_CAP_MAX,
@@ -38,6 +39,7 @@ import type {
 } from '../../types';
 import { BackupSettingsSection } from '../settings/BackupSettingsSection';
 import { NotificationsSettingsSection } from '../settings/NotificationsSettingsSection';
+import { SchoolTimeSettingsSection } from '../settings/SchoolTimeSettingsSection';
 import { WeeklyScheduleEditor } from '../settings/WeeklyScheduleEditor';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -113,6 +115,11 @@ export function SettingsModal({
       ...cloneDefaultNotificationSettings(),
       ...settings.notifications,
     }));
+  const [schoolKeywordsDraft, setSchoolKeywordsDraft] = useState<string[]>(() =>
+    settings.school_task_keywords
+      ? [...settings.school_task_keywords]
+      : cloneDefaultSchoolTaskKeywords(),
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [clearSampleModalOpen, setClearSampleModalOpen] = useState(false);
@@ -156,6 +163,11 @@ export function SettingsModal({
       ...cloneDefaultNotificationSettings(),
       ...settings.notifications,
     });
+    setSchoolKeywordsDraft(
+      settings.school_task_keywords
+        ? [...settings.school_task_keywords]
+        : cloneDefaultSchoolTaskKeywords(),
+    );
     setFormError(null);
     setConfirmReset(false);
     setClearSampleModalOpen(false);
@@ -234,6 +246,7 @@ export function SettingsModal({
         os_focus_shortcut_url: shortcutUrl.trim(),
         night_guard: nightGuardDraft,
         notifications: notificationsDraft,
+        school_task_keywords: schoolKeywordsDraft,
       });
       onClose();
     } finally {
@@ -494,6 +507,13 @@ export function SettingsModal({
               className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 text-xs sm:text-sm text-[#2E241C] placeholder:text-[#8C7D70]"
             />
           </label>
+        </section>
+
+        <section className="rounded-xl border border-[#E2D6C5] bg-white p-2.5 sm:p-3.5">
+          <SchoolTimeSettingsSection
+            keywords={schoolKeywordsDraft}
+            onChange={setSchoolKeywordsDraft}
+          />
         </section>
 
         <section
@@ -894,6 +914,11 @@ export function SettingsModal({
                 ...cloneDefaultNotificationSettings(),
                 ...imported.notifications,
               });
+              setSchoolKeywordsDraft(
+                imported.school_task_keywords
+                  ? [...imported.school_task_keywords]
+                  : cloneDefaultSchoolTaskKeywords(),
+              );
             }}
           />
         </section>

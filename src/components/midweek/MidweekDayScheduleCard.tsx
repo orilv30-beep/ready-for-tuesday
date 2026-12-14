@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
+  CalendarCheck2,
   Check,
+  GraduationCap,
   Lock,
   Moon,
   Play,
@@ -8,13 +10,20 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { MidweekDayPlan } from '../../types';
+import type { MidweekDayPlan, SchoolTaskBlock, Task } from '../../types';
+import { SCHOOL_TASK_BLOCK_STYLE } from '../../lib/constants';
 import {
   combineDateAndTimeIso,
   formatHebrewFullDate,
+  formatMinutesAsHoursHebrew,
   formatTime24h,
   parseTimeToMinutes,
 } from '../../lib/dateUtils';
+import {
+  findSchoolTaskBlockForEvent,
+  getSchoolPlanKey,
+  isSchoolTaskBlock,
+} from '../../lib/schoolTimeEngine';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
@@ -22,6 +31,11 @@ import { SampleBadge } from '../ui/SampleBadge';
 
 export interface MidweekDayScheduleCardProps {
   dayPlan: MidweekDayPlan;
+  schoolBlocks?: readonly SchoolTaskBlock[];
+  schoolPlans?: Record<string, string[]>;
+  tasks?: readonly Task[];
+  schoolTaskKeywords?: readonly string[];
+  onOpenSchoolPlanner?: (block: SchoolTaskBlock) => void;
   onStartFocus: (taskId: string, plannedMinutes?: number) => void;
   onToggleDone: (taskId: string) => void;
   onUnscheduleTask: (taskId: string) => void;
@@ -35,6 +49,11 @@ export interface MidweekDayScheduleCardProps {
 
 export function MidweekDayScheduleCard({
   dayPlan,
+  schoolBlocks = [],
+  schoolPlans = {},
+  tasks = [],
+  schoolTaskKeywords,
+  onOpenSchoolPlanner,
   onStartFocus,
   onToggleDone,
   onUnscheduleTask,
@@ -85,6 +104,99 @@ export function MidweekDayScheduleCard({
           {dayPlan.day_label}
         </span>
       </div>
+
+      {/* Separate counts: personal free time vs school task time */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#DFCDBA] bg-[#FAF6F0] px-2.5 py-1 font-semibold text-[#2E241C]">
+          <span>פנוי:</span>
+          <span>{formatMinutesAsHoursHebrew(dayPlan.total_free_minutes)}</span>
+        </span>
+        {dayPlan.school_task_minutes > 0 && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-semibold ${SCHOOL_TASK_BLOCK_STYLE.bgClass} ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+          >
+            <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              שהייה: {formatMinutesAsHoursHebrew(dayPlan.school_task_minutes)}
+            </span>
+          </span>
+        )}
+      </div>
+
+      {schoolBlocks.length > 0 && (
+        <div
+          className={`space-y-2 rounded-xl border p-3 ${SCHOOL_TASK_BLOCK_STYLE.bgClass} ${SCHOOL_TASK_BLOCK_STYLE.borderClass}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#1F5658]">
+              <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>שהייה – משימות בית ספר ({schoolBlocks.length})</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {schoolBlocks.map((block) => {
+              const planKey = getSchoolPlanKey(block.date_iso, block.id);
+              const plannedIds = schoolPlans[planKey] ?? [];
+              const plannedMins = plannedIds.reduce((sum, id) => {
+                const found = tasks.find((t) => t.id === id);
+                return sum + (found ? found.estimated_minutes : 0);
+              }, 0);
+
+              return (
+                <div
+                  key={block.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-[#A5CCCC] bg-white px-2.5 py-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-[#1A3F41] break-words">
+                        {block.title}
+                      </span>
+                      <span
+                        dir="ltr"
+                        className="tabular-nums text-[#396B6D] whitespace-nowrap"
+                      >
+                        ({block.start_time}–{block.end_time})
+                      </span>
+                    </div>
+                    <p className="text-[#5E5045]">
+                      <span dir="ltr" className="tabular-nums font-semibold">
+                        {block.minutes}
+                      </span>{' '}
+                      דק&apos; •{' '}
+                      {plannedIds.length > 0 ? (
+                        <span className="font-semibold text-[#1F5658]">
+                          תוכננו{' '}
+                          <span dir="ltr" className="tabular-nums">
+                            {plannedMins}/{block.minutes}
+                          </span>{' '}
+                          דק&apos;
+                        </span>
+                      ) : (
+                        <span className="text-[#8C7D70]">טרם תוכנן</span>
+                      )}
+                    </p>
+                  </div>
+
+                  {onOpenSchoolPlanner && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenSchoolPlanner(block)}
+                      className="w-full sm:w-auto shrink-0 border-[#7FB2B3] text-[#1F5658] hover:bg-[#E1F0F0]"
+                    >
+                      <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>תכנן שהייה</span>
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <p className="text-xs font-bold text-[#2E241C]">
@@ -189,40 +301,77 @@ export function MidweekDayScheduleCard({
           </p>
         ) : (
           <div className="space-y-1.5">
-            {dayPlan.busy_events.map((ev) => (
-              <div
-                key={ev.id}
-                className="flex items-start justify-between gap-2 rounded-lg bg-[#EAE7E1] px-3 py-2 text-xs text-[#5E5045]"
-              >
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 leading-snug">
-                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="font-medium text-[#2E241C] min-w-0 break-words">{ev.title}</span>
-                  <span
-                    dir="ltr"
-                    className="tabular-nums text-[#6E6862] whitespace-nowrap"
-                  >
-                    ({formatTime24h(ev.start)}–{formatTime24h(ev.end)})
-                  </span>
-                  <span className="rounded-full bg-white/75 px-1.5 py-0.5 text-xs text-[#6E6862]">
-                    {ev.source === 'schedule_fixed'
-                      ? 'לו"ז קבוע'
-                      : ev.calendar_id === 'manual'
-                        ? 'ידני'
-                        : 'יומן'}
-                  </span>
+            {dayPlan.busy_events.map((ev) => {
+              const isSchool = isSchoolTaskBlock(ev, schoolTaskKeywords);
+              const matchedSchoolBlock = isSchool
+                ? findSchoolTaskBlockForEvent(ev, schoolBlocks)
+                : null;
+              return (
+                <div
+                  key={ev.id}
+                  className={[
+                    'flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-xs',
+                    isSchool
+                      ? `border ${SCHOOL_TASK_BLOCK_STYLE.bgClass} ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`
+                      : 'bg-[#EAE7E1] text-[#5E5045]',
+                  ].join(' ')}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 leading-snug">
+                    {isSchool ? (
+                      <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="font-medium text-[#2E241C] min-w-0 break-words">
+                      {ev.title}
+                    </span>
+                    <span
+                      dir="ltr"
+                      className="tabular-nums text-[#6E6862] whitespace-nowrap"
+                    >
+                      ({formatTime24h(ev.start)}–{formatTime24h(ev.end)})
+                    </span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-xs ${
+                        isSchool
+                          ? `${SCHOOL_TASK_BLOCK_STYLE.badgeBgClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass} font-semibold`
+                          : 'bg-white/75 text-[#6E6862]'
+                      }`}
+                    >
+                      {isSchool
+                        ? 'שהייה'
+                        : ev.source === 'schedule_fixed'
+                          ? 'לו"ז קבוע'
+                          : ev.calendar_id === 'manual'
+                            ? 'ידני'
+                            : 'יומן'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isSchool && matchedSchoolBlock && onOpenSchoolPlanner && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSchoolPlanner(matchedSchoolBlock)}
+                        aria-label={`תכנן שהייה ${ev.title}`}
+                        className="inline-flex min-h-11 items-center rounded-lg bg-white/80 px-2.5 text-xs font-semibold text-[#1F5658] hover:bg-white cursor-pointer"
+                      >
+                        תכנן
+                      </button>
+                    )}
+                    {ev.calendar_id === 'manual' && (
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteManualBlock(ev.id)}
+                        aria-label={`מחק חסימה ${ev.title}`}
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6862] hover:bg-white/70 hover:text-[#B44332] cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {ev.calendar_id === 'manual' && (
-                  <button
-                    type="button"
-                    onClick={() => void onDeleteManualBlock(ev.id)}
-                    aria-label={`מחק חסימה ${ev.title}`}
-                    className="flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6862] hover:bg-white/70 hover:text-[#B44332] cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

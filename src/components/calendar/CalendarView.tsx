@@ -1,12 +1,17 @@
 import { useMemo, useState } from 'react';
 import { CalendarPlus } from 'lucide-react';
-import type { CalendarEvent, SprintDayKey } from '../../types';
+import type { CalendarEvent, SchoolTaskBlock, SprintDayKey } from '../../types';
 import { calculateSprintCapacity } from '../../lib/capacityEngine';
 import {
   formatHebrewFullDate, formatLastUpdatedHebrew, formatRelativeSyncTimeHebrew, getMidweekDayDateIso, getSprintDayDateIso, getTodaySprintDayKey, getUpcomingSundayIso,
 } from '../../lib/dateUtils';
 import { buildScheduleBusyEventsForDate } from '../../lib/scheduleEngine';
+import {
+  calculateSchoolTaskMinutes,
+  getSchoolTaskBlocksForDate,
+} from '../../lib/schoolTimeEngine';
 import { useSprint } from '../../store/SprintContext';
+import { SchoolTimePlanner } from '../school/SchoolTimePlanner';
 import { Button } from '../ui/Button';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { AddBlockModal } from './AddBlockModal';
@@ -33,13 +38,14 @@ export function CalendarView({
   onOpenCalendarSettings?: () => void;
 }) {
   const {
-    asyncState, settings, activeSprint, tasks, externalEvents, calendarSync, isGoogleCalendarConfigured,
+    asyncState, settings, activeSprint, tasks, externalEvents, schoolPlans, calendarSync, isGoogleCalendarConfigured,
     actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
     reconnectGoogleCalendar, unscheduleTaskBlock, deleteManualExternalEvent,
   } = useSprint();
 
   const [selectedDay, setSelectedDay] = useState<SprintDayKey>(() => getTodaySprintDayKey());
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [plannerBlock, setPlannerBlock] = useState<SchoolTaskBlock | null>(null);
 
   const weekStartSundayIso = activeSprint?.week_start_date ?? getUpcomingSundayIso();
 
@@ -89,6 +95,16 @@ export function CalendarView({
   const dayCapacity = calculateSprintCapacity({
     sprint: activeSprint, tasks, settings, externalEvents, days: [selectedDay], weekStartDate: weekStartSundayIso,
   });
+  const daySchoolBlocks = getSchoolTaskBlocksForDate(
+    selectedDateIso,
+    settings,
+    externalEvents,
+  );
+  const daySchoolMinutes = calculateSchoolTaskMinutes(
+    selectedDateIso,
+    settings,
+    externalEvents,
+  );
 
   const handleSync = () => {
     const sundayStart = `${weekStartSundayIso}T00:00:00`;
@@ -133,6 +149,7 @@ export function CalendarView({
         availableMinutes={dayCapacity.morning_peak_available_minutes}
         plannedMinutes={dayCapacity.planned_morning_minutes}
         remainingMinutes={dayCapacity.remaining_morning_minutes}
+        schoolTaskMinutes={daySchoolMinutes}
       />
 
       <DayTimeline
@@ -142,10 +159,15 @@ export function CalendarView({
         morningPeakEnd={settings.morning_peak_end}
         afternoonEnd={settings.afternoon_end}
         autoScrollToNow={!embedded}
+        schoolTaskKeywords={settings.school_task_keywords}
+        schoolBlocks={daySchoolBlocks}
+        schoolPlans={schoolPlans}
+        tasks={tasks}
         onAddBlock={() => setIsAddModalOpen(true)}
         onStartFocus={onStartFocus}
         onUnscheduleTask={(taskId) => void unscheduleTaskBlock(taskId)}
         onDeleteManualEvent={(eventId) => void deleteManualExternalEvent(eventId)}
+        onOpenSchoolPlanner={setPlannerBlock}
       />
 
       <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-1">
@@ -166,6 +188,12 @@ export function CalendarView({
         initialDay={selectedDay}
         weekStartSundayIso={weekStartSundayIso}
         dayEventsByDay={dayEventsByDay}
+      />
+
+      <SchoolTimePlanner
+        block={plannerBlock}
+        onClose={() => setPlannerBlock(null)}
+        onStartFocus={onStartFocus}
       />
     </section>
   );

@@ -99,7 +99,14 @@ export function normalizeDaySchedule(
         typeof item.id === 'string' && item.id.trim().length > 0
           ? item.id.trim()
           : `fixed-${dayKey}-${index + 1}`;
-      validEvents.push({ id, title, start, end });
+      const isSchoolTaskTime = item.is_school_task_time === true;
+      validEvents.push({
+        id,
+        title,
+        start,
+        end,
+        ...(isSchoolTaskTime ? { is_school_task_time: true } : {}),
+      });
     });
     fixed_events = validEvents;
   }
@@ -202,6 +209,7 @@ export function buildScheduleBusyEventsForDate(
         end: combineDateAndTimeIso(dateIso, fixed.end),
         calendar_id: 'schedule',
         is_locked: true,
+        ...(fixed.is_school_task_time ? { is_school_task_time: true } : {}),
       });
     }
   }

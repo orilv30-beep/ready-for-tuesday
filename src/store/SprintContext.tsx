@@ -114,6 +114,7 @@ export interface SprintContextValue {
   externalEvents: CalendarEvent[];
   nightLogs: NightLogEntry[];
   taskBank: TaskBankState;
+  schoolPlans: Record<string, string[]>;
   calendarSync: CalendarSyncState;
   isGoogleCalendarConfigured: boolean;
   googleClientId: string;
@@ -224,6 +225,14 @@ export interface SprintContextValue {
     item: TaskBankItem,
     minutes?: number,
   ) => Promise<{ task: Task; slot: FreeSlotMatch | null }>;
+  setSchoolPlan: (planKey: string, taskIds: string[]) => Promise<void>;
+  addToSchoolPlan: (planKey: string, taskId: string) => Promise<void>;
+  removeFromSchoolPlan: (planKey: string, taskId: string) => Promise<void>;
+  reorderSchoolPlan: (
+    planKey: string,
+    fromIndex: number,
+    toIndex: number,
+  ) => Promise<void>;
 }
 
 const SprintContext = createContext<SprintContextValue | null>(null);
@@ -418,6 +427,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        ...(input.due_date !== undefined ? { due_date: input.due_date } : {}),
+        ...(input.class_tag?.trim() ? { class_tag: input.class_tag.trim() } : {}),
       };
 
       await commitSnapshot((prev) => ({
@@ -456,18 +467,28 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      await commitSnapshot((prev) => ({
-        ...prev,
-        tasks: prev.tasks.filter((task) => task.id !== taskId),
-        activeSprint:
-          prev.activeSprint?.anchor_task_id === taskId
-            ? { ...prev.activeSprint, anchor_task_id: null }
-            : prev.activeSprint,
-        activeFocusSession:
-          prev.activeFocusSession?.task_id === taskId
-            ? null
-            : prev.activeFocusSession,
-      }));
+      await commitSnapshot((prev) => {
+        const nextSchoolPlans: Record<string, string[]> = {};
+        for (const [key, ids] of Object.entries(prev.schoolPlans ?? {})) {
+          const filtered = ids.filter((id) => id !== taskId);
+          if (filtered.length > 0) {
+            nextSchoolPlans[key] = filtered;
+          }
+        }
+        return {
+          ...prev,
+          tasks: prev.tasks.filter((task) => task.id !== taskId),
+          activeSprint:
+            prev.activeSprint?.anchor_task_id === taskId
+              ? { ...prev.activeSprint, anchor_task_id: null }
+              : prev.activeSprint,
+          activeFocusSession:
+            prev.activeFocusSession?.task_id === taskId
+              ? null
+              : prev.activeFocusSession,
+          schoolPlans: nextSchoolPlans,
+        };
+      });
     },
     [commitSnapshot],
   );
@@ -1672,6 +1693,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           ),
         ],
         taskBank: normalizeTaskBankState(cleaned.taskBank),
+        schoolPlans: cleaned.schoolPlans ?? {},
       };
     });
   }, [commitSnapshot]);
@@ -1781,6 +1803,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const input = bankItemToCreateTaskInput(item, {
         estimated_minutes: clampBankMinutes(minutes ?? item.estimated_minutes),
         sprint_id: null,
+        ...(item.class_tag?.trim() ? { class_tag: item.class_tag.trim() } : {}),
       });
       return createTask(input);
     },
@@ -1815,6 +1838,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         bankItemToCreateTaskInput(item, {
           estimated_minutes: duration,
           sprint_id: null,
+          ...(item.class_tag?.trim() ? { class_tag: item.class_tag.trim() } : {}),
         }),
       );
 
@@ -1829,6 +1853,111 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       return { task: createdTask, slot: null };
     },
     [createTask, scheduleTaskBlock],
+  );
+
+  const setSchoolPlan = useCallback(
+    async (planKey: string, taskIds: string[]): Promise<void> => {
+      const trimmedKey = planKey.trim();
+      if (!trimmedKey) return;
+      const uniqueIds = Array.from(
+        new Set(taskIds.map((id) => id.trim()).filter(Boolean)),
+      );
+      await commitSnapshot((prev) => {
+        const nextPlans = { ...(prev.schoolPlans ?? {}) };
+        if (uniqueIds.length === 0) {
+          delete nextPlans[trimmedKey];
+        } else {
+          nextPlans[trimmedKey] = uniqueIds;
+        }
+        return {
+          ...prev,
+          schoolPlans: nextPlans,
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const addToSchoolPlan = useCallback(
+    async (planKey: string, taskId: string): Promise<void> => {
+      const trimmedKey = planKey.trim();
+      const trimmedTaskId = taskId.trim();
+      if (!trimmedKey || !trimmedTaskId) return;
+      await commitSnapshot((prev) => {
+        const currentIds = prev.schoolPlans?.[trimmedKey] ?? [];
+        if (currentIds.includes(trimmedTaskId)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          schoolPlans: {
+            ...(prev.schoolPlans ?? {}),
+            [trimmedKey]: [...currentIds, trimmedTaskId],
+          },
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const removeFromSchoolPlan = useCallback(
+    async (planKey: string, taskId: string): Promise<void> => {
+      const trimmedKey = planKey.trim();
+      if (!trimmedKey) return;
+      await commitSnapshot((prev) => {
+        const currentIds = prev.schoolPlans?.[trimmedKey] ?? [];
+        if (!currentIds.includes(taskId)) {
+          return prev;
+        }
+        const filtered = currentIds.filter((id) => id !== taskId);
+        const nextPlans = { ...(prev.schoolPlans ?? {}) };
+        if (filtered.length === 0) {
+          delete nextPlans[trimmedKey];
+        } else {
+          nextPlans[trimmedKey] = filtered;
+        }
+        return {
+          ...prev,
+          schoolPlans: nextPlans,
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const reorderSchoolPlan = useCallback(
+    async (
+      planKey: string,
+      fromIndex: number,
+      toIndex: number,
+    ): Promise<void> => {
+      const trimmedKey = planKey.trim();
+      if (!trimmedKey || fromIndex === toIndex) return;
+      await commitSnapshot((prev) => {
+        const currentIds = [...(prev.schoolPlans?.[trimmedKey] ?? [])];
+        if (
+          fromIndex < 0 ||
+          fromIndex >= currentIds.length ||
+          toIndex < 0 ||
+          toIndex >= currentIds.length
+        ) {
+          return prev;
+        }
+        const [moved] = currentIds.splice(fromIndex, 1);
+        if (!moved) {
+          return prev;
+        }
+        currentIds.splice(toIndex, 0, moved);
+        return {
+          ...prev,
+          schoolPlans: {
+            ...(prev.schoolPlans ?? {}),
+            [trimmedKey]: currentIds,
+          },
+        };
+      });
+    },
+    [commitSnapshot],
   );
 
   const data = asyncState.data;
@@ -1882,6 +2011,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     [data.taskBank],
   );
 
+  const schoolPlans = useMemo(
+    () => data.schoolPlans ?? {},
+    [data.schoolPlans],
+  );
+
   const value = useMemo<SprintContextValue>(
     () => ({
       asyncState,
@@ -1895,6 +2029,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       externalEvents: visibleExternalEvents,
       nightLogs: data.nightLogs,
       taskBank,
+      schoolPlans,
       calendarSync,
       isGoogleCalendarConfigured: googleClientId.length > 0,
       googleClientId,
@@ -1964,12 +2099,17 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       restoreHiddenBankItems,
       addBankItemToTasks,
       scheduleBankItem,
+      setSchoolPlan,
+      addToSchoolPlan,
+      removeFromSchoolPlan,
+      reorderSchoolPlan,
     }),
     [
       asyncState,
       data,
       visibleExternalEvents,
       taskBank,
+      schoolPlans,
       hasSampleData,
       calendarSync,
       googleClientId,
@@ -2038,6 +2178,10 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       restoreHiddenBankItems,
       addBankItemToTasks,
       scheduleBankItem,
+      setSchoolPlan,
+      addToSchoolPlan,
+      removeFromSchoolPlan,
+      reorderSchoolPlan,
     ],
   );
 

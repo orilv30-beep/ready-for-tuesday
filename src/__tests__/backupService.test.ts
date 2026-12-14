@@ -13,6 +13,7 @@ import { createExampleSprintSnapshot } from '../lib/seedData';
 import {
   CLIENT_ID_STORAGE_KEY,
   SYNC_META_STORAGE_KEY,
+  TOKEN_STORAGE_KEY,
 } from '../services/googleCalendarService';
 
 function createMemoryStorage(): Storage {
@@ -93,12 +94,20 @@ describe('backupService', () => {
       '999888-safe.apps.googleusercontent.com',
     );
     storage.setItem(
+      TOKEN_STORAGE_KEY,
+      JSON.stringify({
+        accessToken: 'ya29.LOCALSTORAGE_PERSISTED_SECRET',
+        expiresAtMs: Date.now() + 3600_000,
+      }),
+    );
+    storage.setItem(
       SYNC_META_STORAGE_KEY,
       JSON.stringify({
         has_connected_before: true,
         last_synced_at: '2026-12-20T09:00:00.000Z',
         accessToken: 'ya29.SECRET_DO_NOT_EXPORT',
         access_token: 'ya29.SECRET_2',
+        [TOKEN_STORAGE_KEY]: 'ya29.NESTED_KEY_SECRET',
         nested: { refreshToken: 'secret-refresh' },
       }),
     );
@@ -107,9 +116,12 @@ describe('backupService', () => {
     const payload = createBackupPayload(snapshot, extras);
     const serialized = serializeBackup(payload);
 
+    expect(serialized).not.toContain('ya29.LOCALSTORAGE_PERSISTED_SECRET');
     expect(serialized).not.toContain('ya29.SECRET_DO_NOT_EXPORT');
     expect(serialized).not.toContain('ya29.SECRET_2');
+    expect(serialized).not.toContain('ya29.NESTED_KEY_SECRET');
     expect(serialized).not.toContain('secret-refresh');
+    expect(serialized).not.toContain(TOKEN_STORAGE_KEY);
 
     // Applying extras to a clean storage preserves client ID and safe metadata only
     const targetStorage = createMemoryStorage();

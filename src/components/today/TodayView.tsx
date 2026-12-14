@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useNightGuardStatus } from '../../hooks/useNightGuardStatus';
-import { formatLastUpdatedHebrew, isMidweekDay } from '../../lib/dateUtils';
+import { formatCachedEventsFromTimeHebrew, isMidweekDay } from '../../lib/dateUtils';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
 import { getWeekNightSummary } from '../../lib/nightGuardEngine';
 import {
@@ -234,7 +234,7 @@ export function TodayView({
     });
   };
 
-  const cachedLastUpdatedLabel = formatLastUpdatedHebrew(
+  const cachedFromTimeLabel = formatCachedEventsFromTimeHebrew(
     calendarSync.last_synced_at,
   );
 
@@ -248,10 +248,8 @@ export function TodayView({
           <p className="text-sm sm:text-base font-bold text-[#2E241C]">
             החיבור ליומן פג, לחץ להתחבר מחדש
           </p>
-          {cachedLastUpdatedLabel && (
-            <p className="text-xs text-[#5E5045]">
-              מוצגים אירועים שמורים • {cachedLastUpdatedLabel}
-            </p>
+          {cachedFromTimeLabel && (
+            <p className="text-xs text-[#5E5045]">{cachedFromTimeLabel}</p>
           )}
         </div>
         <Button
@@ -262,7 +260,7 @@ export function TodayView({
           className="w-full sm:w-auto shrink-0"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          <span>התחבר מחדש ליומן</span>
+          <span>התחבר מחדש</span>
         </Button>
       </div>
     ) : null;

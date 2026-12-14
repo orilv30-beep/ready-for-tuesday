@@ -4,6 +4,12 @@ import {
   GCAL_SCOPES,
   GoogleCalendarService,
   isValidGoogleClientId,
+  LEGACY_TOKEN_SESSION_KEY,
+  PROACTIVE_RENEW_LEAD_MS,
+  RENEW_THROTTLE_MS,
+  RENEW_WINDOW_MS,
+  shouldRenewToken,
+  TOKEN_STORAGE_KEY,
 } from '../services/googleCalendarService';
 
 function createMemoryStorage(): Storage {
@@ -478,11 +484,14 @@ describe('GoogleCalendarService', () => {
     expect(liveEvents).toHaveLength(1);
     expect(liveEvents[0]?.title).toBe('ישיבת צוות חשובה');
 
-    // Simulate closing and reopening the tab: sessionStorage token is gone, localStorage persists
+    // Simulate reopening after token expired (>1h later): remove token from localStorage, cache persists.
+    // Cold start must NOT immediately show needs_reconnect before silent refresh actually fails.
     sessionStorageMock.clear();
+    localStorageMock.removeItem(TOKEN_STORAGE_KEY);
     const reopenedSvc = new GoogleCalendarService();
     expect(reopenedSvc.wasPreviouslyConnected()).toBe(true);
-    expect(reopenedSvc.getSyncState().status).toBe('needs_reconnect');
+    expect(reopenedSvc.getSyncState().status).toBe('synced');
+    expect(reopenedSvc.getSyncState().is_using_cache).toBe(true);
 
     const cached = reopenedSvc.getCachedEvents(
       '2026-12-20T00:00:00Z',
@@ -693,5 +702,299 @@ describe('GoogleCalendarService', () => {
     expect(offlineEvents[0]?.title).toBe('אירוע זמין אופליין');
     expect(svc.getSyncState().is_using_cache).toBe(true);
     expect(svc.getSyncState().error_message).toBeNull();
+  });
+
+  describe('shouldRenewToken', () => {
+    it('evaluates 10-minute boundary, expiry, missing token, and 1-minute throttle accurately', () => {
+      const now = 1_700_000_000_000;
+
+      // More than 10 minutes left -> do not renew
+      expect(shouldRenewToken(now, now + RENEW_WINDOW_MS + 1, null)).toBe(false);
+      expect(shouldRenewToken(now, now + 30 * 60_000, null)).toBe(false);
+
+      // Exactly 10 minutes left or less -> renew
+      expect(shouldRenewToken(now, now + RENEW_WINDOW_MS, null)).toBe(true);
+      expect(shouldRenewToken(now, now + 5 * 60_000, null)).toBe(true);
+
+      // Already expired or missing token -> renew
+      expect(shouldRenewToken(now, now - 1_000, null)).toBe(true);
+      expect(shouldRenewToken(now, null, null)).toBe(true);
+
+      // Throttled within 1 minute even if expired or missing
+      expect(shouldRenewToken(now, now - 5_000, now - RENEW_THROTTLE_MS + 1)).toBe(
+        false,
+      );
+      expect(shouldRenewToken(now, null, now - 10_000)).toBe(false);
+
+      // Allowed once 1-minute throttle window has elapsed
+      expect(shouldRenewToken(now, now - 5_000, now - RENEW_THROTTLE_MS)).toBe(
+        true,
+      );
+      expect(
+        shouldRenewToken(now, now + 4 * 60_000, now - RENEW_THROTTLE_MS - 1_000),
+      ).toBe(true);
+    });
+  });
+
+  it('persists token in localStorage across session restarts, migrates legacy sessionStorage once, ignores expired tokens, and removes on disconnect', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-persisted', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    // Token is stored in localStorage, not sessionStorage
+    const storedRaw = localStorageMock.getItem(TOKEN_STORAGE_KEY);
+    expect(storedRaw).toBeTruthy();
+    expect(sessionStorageMock.getItem(LEGACY_TOKEN_SESSION_KEY)).toBeNull();
+
+    // Clearing sessionStorage (iOS PWA close/reopen) keeps user connected
+    sessionStorageMock.clear();
+    const reopened = new GoogleCalendarService();
+    expect(reopened.isConnected()).toBe(true);
+    expect(reopened.getSyncState().status).toBe('synced');
+
+    // Disconnect clears stored token completely
+    reopened.disconnect();
+    expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+    expect(reopened.isConnected()).toBe(false);
+    expect(reopened.getSyncState().status).toBe('disconnected');
+
+    // One-time migration from legacy sessionStorage key
+    const futureExpiry = Date.now() + 30 * 60_000;
+    sessionStorageMock.setItem(
+      LEGACY_TOKEN_SESSION_KEY,
+      JSON.stringify({ accessToken: 'tok-legacy', expiresAtMs: futureExpiry }),
+    );
+    const migratedSvc = new GoogleCalendarService();
+    expect(migratedSvc.isConnected()).toBe(true);
+    expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain('tok-legacy');
+    expect(sessionStorageMock.getItem(LEGACY_TOKEN_SESSION_KEY)).toBeNull();
+
+    // Expired token in localStorage is never loaded and is purged
+    localStorageMock.setItem(
+      TOKEN_STORAGE_KEY,
+      JSON.stringify({ accessToken: 'tok-expired', expiresAtMs: Date.now() - 10_000 }),
+    );
+    const expiredSvc = new GoogleCalendarService();
+    expect(expiredSvc.isConnected()).toBe(false);
+    expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('saves primary account email from calendarList and passes login_hint on silent refresh and interactive reconnect', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-init', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          { id: 'secondary@group.calendar.google.com', summary: 'Work', primary: false },
+          { id: 'teacher@example.com', summary: 'Primary', primary: true },
+        ],
+      }),
+    );
+    await svc.listUserCalendars();
+    expect(svc.getAccountEmail()).toBe('teacher@example.com');
+
+    // Simulate reload with expired token -> silent refresh should pass login_hint
+    localStorageMock.removeItem(TOKEN_STORAGE_KEY);
+    const reloaded = new GoogleCalendarService();
+    expect(reloaded.getAccountEmail()).toBe('teacher@example.com');
+
+    const initHints: Array<string | undefined> = [];
+    const reqArgs: Array<{ prompt?: string; login_hint?: string } | undefined> = [];
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        login_hint?: string;
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => {
+        initHints.push(config.login_hint);
+        return {
+          requestAccessToken: (override?: { prompt?: string; login_hint?: string }) => {
+            reqArgs.push(override);
+            config.callback({ access_token: 'tok-silent', expires_in: 3600 });
+          },
+        };
+      },
+    );
+
+    const silentOk = await reloaded.trySilentRefresh();
+    expect(silentOk).toBe(true);
+    expect(initHints).toEqual(['teacher@example.com']);
+    expect(reqArgs).toEqual([{ prompt: '', login_hint: 'teacher@example.com' }]);
+
+    // Interactive reconnect also passes login_hint and prompt:''
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        login_hint?: string;
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => {
+        initHints.push(config.login_hint);
+        return {
+          requestAccessToken: (override?: { prompt?: string; login_hint?: string }) => {
+            reqArgs.push(override);
+            config.callback({ access_token: 'tok-reconnected', expires_in: 3600 });
+          },
+        };
+      },
+    );
+
+    await reloaded.reconnect();
+    expect(initHints).toEqual(['teacher@example.com', 'teacher@example.com']);
+    expect(reqArgs[1]).toEqual({ prompt: '', login_hint: 'teacher@example.com' });
+  });
+
+  it('never enters needs_reconnect on successful silent refresh and enters needs_reconnect only on actual failure while preserving cached events', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-start', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'keep-cache-1',
+            status: 'confirmed',
+            summary: 'שיעור חשוב במטמון',
+            start: { dateTime: '2026-12-20T09:00:00Z' },
+            end: { dateTime: '2026-12-20T10:00:00Z' },
+          },
+        ],
+      }),
+    );
+    await svc.fetchEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-21T00:00:00Z',
+      ['primary'],
+    );
+
+    // Expire token and reopen: cold start does NOT enter needs_reconnect
+    localStorageMock.removeItem(TOKEN_STORAGE_KEY);
+    const coldSvc = new GoogleCalendarService();
+    const observedStatuses: string[] = [coldSvc.getSyncState().status];
+    coldSvc.subscribeSyncState((s) => observedStatuses.push(s.status));
+
+    // Successful silent refresh must never raise needs_reconnect
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-renewed', expires_in: 3600 });
+        },
+      }),
+    );
+    const refreshed = await coldSvc.trySilentRefresh();
+    expect(refreshed).toBe(true);
+    expect(observedStatuses).not.toContain('needs_reconnect');
+    expect(coldSvc.getSyncState().status).toBe('synced');
+
+    // Failed silent refresh (popup_failed_to_open) marks needs_reconnect AND preserves cached events
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: { error_callback?: (err: { type?: string }) => void }) => ({
+        requestAccessToken: () => {
+          config.error_callback?.({ type: 'popup_failed_to_open' });
+        },
+      }),
+    );
+    const failed = await coldSvc.trySilentRefresh(5000, { force: true });
+    expect(failed).toBe(false);
+    expect(coldSvc.getSyncState().status).toBe('needs_reconnect');
+    const cachedAfterFail = coldSvc.getCachedEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-21T00:00:00Z',
+      ['primary'],
+    );
+    expect(cachedAfterFail.events).toHaveLength(1);
+    expect(cachedAfterFail.events[0]?.title).toBe('שיעור חשוב במטמון');
+
+    // Interactive reconnect failing with popup_closed also preserves cached events and keeps needs_reconnect
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: { error_callback?: (err: { type?: string }) => void }) => ({
+        requestAccessToken: () => {
+          config.error_callback?.({ type: 'popup_closed' });
+        },
+      }),
+    );
+    await expect(coldSvc.reconnect()).rejects.toThrow('חלון ההתחברות של Google נסגר');
+    expect(coldSvc.getSyncState().status).toBe('needs_reconnect');
+    expect(
+      coldSvc.getCachedEvents(
+        '2026-12-20T00:00:00Z',
+        '2026-12-21T00:00:00Z',
+        ['primary'],
+      ).events,
+    ).toHaveLength(1);
+  });
+
+  it('schedules proactive silent renewal 5 minutes before token expiry', async () => {
+    vi.useFakeTimers();
+    try {
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+      mockOauth2.initTokenClient.mockImplementationOnce(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            config.callback({ access_token: 'tok-hour-1', expires_in: 3600 });
+          },
+        }),
+      );
+      await svc.connect();
+
+      let proactiveRenewCalls = 0;
+      mockOauth2.initTokenClient.mockImplementationOnce(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            proactiveRenewCalls += 1;
+            config.callback({ access_token: 'tok-hour-2', expires_in: 3600 });
+          },
+        }),
+      );
+
+      // Advance to 5 minutes before expiry (55 minutes)
+      await vi.advanceTimersByTimeAsync(3600 * 1000 - PROACTIVE_RENEW_LEAD_MS);
+      expect(proactiveRenewCalls).toBe(1);
+      expect(svc.getSyncState().status).toBe('synced');
+      expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toContain('tok-hour-2');
+
+      svc.clearProactiveRenewal();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

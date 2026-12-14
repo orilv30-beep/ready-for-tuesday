@@ -87,6 +87,7 @@ import {
 } from '../lib/taskBankEngine';
 import {
   googleCalendarService,
+  shouldRenewToken,
   type GoogleCalendarSummary,
 } from '../services/googleCalendarService';
 import { LocalStorageRepository } from '../services/localStorageRepository';
@@ -1346,11 +1347,17 @@ export function SprintProvider({ children }: { children: ReactNode }) {
             };
           });
         }
+        if (
+          googleCalendarService.isConnected() &&
+          !googleCalendarService.getAccountEmail()
+        ) {
+          void refreshUserCalendars();
+        }
       } catch {
         setCalendarSync(googleCalendarService.getSyncState());
       }
     },
-    [commitSnapshot],
+    [commitSnapshot, refreshUserCalendars],
   );
 
   syncOnInitRef.current = syncGoogleCalendar;
@@ -1359,6 +1366,14 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return;
     }
+
+    const unsubscribeSyncState = googleCalendarService.subscribeSyncState(
+      (nextState) => {
+        setCalendarSync(nextState);
+      },
+    );
+    googleCalendarService.scheduleProactiveRenewal();
+
     const handleResumeOrOnline = () => {
       if (
         typeof document !== 'undefined' &&
@@ -1366,22 +1381,58 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       ) {
         return;
       }
+      googleCalendarService.preloadGisScript();
       if (
-        googleCalendarService.wasPreviouslyConnected() &&
-        googleCalendarService.isConfigured()
+        !googleCalendarService.wasPreviouslyConnected() ||
+        !googleCalendarService.isConfigured()
       ) {
-        const currentSync = googleCalendarService.getSyncState();
-        setCalendarSync(currentSync);
-        if (!googleCalendarService.isConnected() || currentSync.is_using_cache) {
-          void syncOnInitRef.current?.();
-        }
+        return;
+      }
+
+      const currentSync = googleCalendarService.getSyncState();
+      const shouldRenew = shouldRenewToken(
+        Date.now(),
+        googleCalendarService.getTokenExpiresAtMs(),
+        googleCalendarService.getLastRenewAttemptMs(),
+      );
+
+      if (shouldRenew) {
+        const shouldSyncAfterRenew =
+          !googleCalendarService.isConnected() ||
+          currentSync.is_using_cache ||
+          currentSync.status === 'needs_reconnect';
+        void googleCalendarService.renewTokenIfNeeded().then((renewed) => {
+          if (renewed && shouldSyncAfterRenew) {
+            void syncOnInitRef.current?.();
+          }
+        });
+        return;
+      }
+
+      // Recalculate proactive timer after iOS/background suspension
+      googleCalendarService.scheduleProactiveRenewal();
+
+      if (googleCalendarService.isConnected() && currentSync.is_using_cache) {
+        void syncOnInitRef.current?.();
       }
     };
 
-    document.addEventListener('visibilitychange', handleResumeOrOnline);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleResumeOrOnline();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleResumeOrOnline);
+    window.addEventListener('pageshow', handleResumeOrOnline);
     window.addEventListener('online', handleResumeOrOnline);
     return () => {
-      document.removeEventListener('visibilitychange', handleResumeOrOnline);
+      unsubscribeSyncState();
+      googleCalendarService.clearProactiveRenewal();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleResumeOrOnline);
+      window.removeEventListener('pageshow', handleResumeOrOnline);
       window.removeEventListener('online', handleResumeOrOnline);
     };
   }, []);

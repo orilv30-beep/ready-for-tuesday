@@ -2,7 +2,9 @@ import type { AppSnapshot } from '../types';
 import {
   CLIENT_ID_STORAGE_KEY,
   isValidGoogleClientId,
+  LEGACY_TOKEN_SESSION_KEY,
   SYNC_META_STORAGE_KEY,
+  TOKEN_STORAGE_KEY,
 } from '../services/googleCalendarService';
 import { validateAppSnapshot } from '../services/localStorageRepository';
 
@@ -20,6 +22,9 @@ const SENSITIVE_TOKEN_KEYS = new Set([
   'id_token',
   'token',
   'oauthToken',
+  'expiresAtMs',
+  TOKEN_STORAGE_KEY,
+  LEGACY_TOKEN_SESSION_KEY,
 ]);
 
 export interface BackupExtras {

@@ -321,3 +321,33 @@ export function formatLastUpdatedHebrew(
 
   return `עודכן לאחרונה: ${formatHebrewFullDate(isoTimestamp)}, ${timeStr}`;
 }
+
+/**
+ * מציג תווית "אירועים מהמטמון מ-<שעה>" (עם תאריך אם מיום קודם) עבור באנר חיבור מחדש.
+ */
+export function formatCachedEventsFromTimeHebrew(
+  isoTimestamp: string | null,
+  now: Date = new Date(),
+): string {
+  if (!isoTimestamp) {
+    return '';
+  }
+  const parsed = new Date(isoTimestamp);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+  const timeStr = formatTime24h(isoTimestamp);
+  const parsedDateIso = formatLocalDateIso(parsed);
+  const todayDateIso = formatLocalDateIso(now);
+
+  if (parsedDateIso === todayDateIso) {
+    return `אירועים מהמטמון מ-${timeStr}`;
+  }
+
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (parsedDateIso === formatLocalDateIso(yesterday)) {
+    return `אירועים מהמטמון מ-${timeStr} (אתמול)`;
+  }
+
+  return `אירועים מהמטמון מ-${timeStr} (${formatHebrewFullDate(isoTimestamp)})`;
+}

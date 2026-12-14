@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { CalendarCheck2, CheckCircle2, ClipboardList, Sparkles } from 'lucide-react';
+import { CalendarCheck2, CalendarClock, CheckCircle2, ClipboardList, Sparkles } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { isMidweekDay } from '../../lib/dateUtils';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
 import { useSprint } from '../../store/SprintContext';
 import type { AppTab, Task } from '../../types';
@@ -128,11 +129,37 @@ export function TodayView({
   );
   const allSprintTasksDone =
     sprintTasks.length > 0 && sprintTasks.every((t) => t.status === 'done');
+  const showMidweekBanner = allSprintTasksDone || isMidweekDay();
   const remainingMustCount = Math.max(0, progress.must_total - progress.must_done);
 
   const mainContent = (
     <div className="space-y-5">
       <SprintProgressPair progress={progress} />
+
+      {showMidweekBanner && (
+        <Card
+          variant="accent"
+          padding="sm"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-start"
+        >
+          <div className="flex items-start gap-2 text-xs text-[#5E5045]">
+            <CalendarClock className="h-4 w-4 text-[#6B4423] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              {allSprintTasksDone
+                ? 'משימות הספרינט הושלמו — אפשר לנצל חלונות פנויים בהמשך השבוע בלי להעמיס על הערב.'
+                : 'נמצא באמצע השבוע? אפשר לעבור לחלונות העבודה הרגועים של שלישי–שישי.'}
+            </span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onNavigateTab('midweek')}
+            className="shrink-0"
+          >
+            מעבר לחלונות העבודה של שלישי–שישי
+          </Button>
+        </Card>
+      )}
 
       {activeTask ? (
         <ActiveTaskHeroCard

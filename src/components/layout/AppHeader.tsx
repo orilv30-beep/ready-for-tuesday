@@ -13,6 +13,7 @@ export interface AppHeaderProps {
 
 const TAB_SUBTITLES: Record<AppTab, string> = {
   today: 'ספרינט ראשון–שני',
+  midweek: 'שאר השבוע (שלישי–שישי)',
   calendar: 'סנכרון יומן',
   motzash: 'תכנון מוצ"ש',
   backlog: 'מחסן משימות',

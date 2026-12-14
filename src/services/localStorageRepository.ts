@@ -112,6 +112,18 @@ function validateSettings(raw: unknown): UserSettings | null {
     os_focus_shortcut_url: isString(raw.os_focus_shortcut_url)
       ? raw.os_focus_shortcut_url
       : DEFAULT_SETTINGS.os_focus_shortcut_url,
+    midweek_work_start: isString(raw.midweek_work_start)
+      ? raw.midweek_work_start
+      : DEFAULT_SETTINGS.midweek_work_start,
+    midweek_pickup_time: isString(raw.midweek_pickup_time)
+      ? raw.midweek_pickup_time
+      : DEFAULT_SETTINGS.midweek_pickup_time,
+    midweek_friday_end: isString(raw.midweek_friday_end)
+      ? raw.midweek_friday_end
+      : DEFAULT_SETTINGS.midweek_friday_end,
+    midweek_min_pocket_minutes: isNumber(raw.midweek_min_pocket_minutes)
+      ? raw.midweek_min_pocket_minutes
+      : DEFAULT_SETTINGS.midweek_min_pocket_minutes,
   };
 }
 

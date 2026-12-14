@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  DEFAULT_SETTINGS,
   ERRANDS_CAP_MAX,
   ERRANDS_CAP_MIN,
   SPRINT_CALENDAR_NAME,
@@ -59,6 +60,18 @@ export function SettingsModal({
   const [morningEnd, setMorningEnd] = useState(settings.morning_peak_end);
   const [afternoonEnd, setAfternoonEnd] = useState(settings.afternoon_end);
   const [errandsCap, setErrandsCap] = useState(settings.daily_home_errands_cap_minutes);
+  const [midweekWorkStart, setMidweekWorkStart] = useState(
+    settings.midweek_work_start ?? DEFAULT_SETTINGS.midweek_work_start ?? '08:00',
+  );
+  const [midweekPickupTime, setMidweekPickupTime] = useState(
+    settings.midweek_pickup_time ?? DEFAULT_SETTINGS.midweek_pickup_time ?? '15:30',
+  );
+  const [midweekFridayEnd, setMidweekFridayEnd] = useState(
+    settings.midweek_friday_end ?? DEFAULT_SETTINGS.midweek_friday_end ?? '12:30',
+  );
+  const [midweekMinPocket, setMidweekMinPocket] = useState(
+    settings.midweek_min_pocket_minutes ?? DEFAULT_SETTINGS.midweek_min_pocket_minutes ?? 20,
+  );
   const [shortcutUrl, setShortcutUrl] = useState(settings.os_focus_shortcut_url ?? '');
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -90,6 +103,18 @@ export function SettingsModal({
     setMorningEnd(settings.morning_peak_end);
     setAfternoonEnd(settings.afternoon_end);
     setErrandsCap(settings.daily_home_errands_cap_minutes);
+    setMidweekWorkStart(
+      settings.midweek_work_start ?? DEFAULT_SETTINGS.midweek_work_start ?? '08:00',
+    );
+    setMidweekPickupTime(
+      settings.midweek_pickup_time ?? DEFAULT_SETTINGS.midweek_pickup_time ?? '15:30',
+    );
+    setMidweekFridayEnd(
+      settings.midweek_friday_end ?? DEFAULT_SETTINGS.midweek_friday_end ?? '12:30',
+    );
+    setMidweekMinPocket(
+      settings.midweek_min_pocket_minutes ?? DEFAULT_SETTINGS.midweek_min_pocket_minutes ?? 20,
+    );
     setShortcutUrl(settings.os_focus_shortcut_url ?? '');
     setFormError(null);
     setConfirmReset(false);
@@ -119,7 +144,16 @@ export function SettingsModal({
       setFormError('שעת סיום יום העבודה חייבת להיות מאוחרת או שווה לסיום חלון הבוקר.');
       return;
     }
+    if (midweekWorkStart >= midweekPickupTime) {
+      setFormError('שעת האיסוף בשאר השבוע חייבת להיות מאוחרת משעת תחילת יום העבודה.');
+      return;
+    }
+    if (midweekWorkStart >= midweekFridayEnd) {
+      setFormError('שעת הסיום ביום שישי חייבת להיות מאוחרת משעת תחילת יום העבודה.');
+      return;
+    }
     const clampedCap = Math.max(ERRANDS_CAP_MIN, Math.min(ERRANDS_CAP_MAX, errandsCap));
+    const clampedMidweekMin = Math.max(10, Math.min(90, Math.round(midweekMinPocket || 20)));
     setSaving(true);
     try {
       await updateSettings({
@@ -127,6 +161,10 @@ export function SettingsModal({
         morning_peak_end: morningEnd,
         afternoon_end: afternoonEnd,
         daily_home_errands_cap_minutes: clampedCap,
+        midweek_work_start: midweekWorkStart,
+        midweek_pickup_time: midweekPickupTime,
+        midweek_friday_end: midweekFridayEnd,
+        midweek_min_pocket_minutes: clampedMidweekMin,
         os_focus_shortcut_url: shortcutUrl.trim(),
       });
       onClose();
@@ -344,6 +382,62 @@ export function SettingsModal({
               className="w-full accent-[#6B4423]"
             />
           </label>
+
+          <div className="space-y-2 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0]/70 p-2.5">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#2E241C]">
+                חלונות יום בהמשך השבוע (שלישי–שישי)
+              </p>
+              <p className="text-[11px] text-[#78685A]">
+                זמני העבודה הפנויים מזוהים רק בשעות היום; שעות הערב אחרי האיסוף נשמרות פנויות.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-[#5E5045]">תחילת יום (ג׳–ו׳)</span>
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={midweekWorkStart}
+                  onChange={(e) => setMidweekWorkStart(e.target.value)}
+                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-[#5E5045]">שעת איסוף / סוף יום</span>
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={midweekPickupTime}
+                  onChange={(e) => setMidweekPickupTime(e.target.value)}
+                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-[#5E5045]">שישי עד</span>
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={midweekFridayEnd}
+                  onChange={(e) => setMidweekFridayEnd(e.target.value)}
+                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-[#5E5045]">חלון מינימלי (דק׳)</span>
+                <input
+                  type="number"
+                  dir="ltr"
+                  min={10}
+                  max={90}
+                  step={5}
+                  value={midweekMinPocket}
+                  onChange={(e) => setMidweekMinPocket(Number(e.target.value))}
+                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                />
+              </label>
+            </div>
+          </div>
 
           <label className="block space-y-1 pt-1">
             <span className="text-xs font-medium text-[#5E5045]">

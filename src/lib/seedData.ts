@@ -2,8 +2,9 @@ import type { AppSnapshot } from '../types';
 import { DEFAULT_SETTINGS, DEFAULT_USER_ID } from './constants';
 import {
   combineDateAndTimeIso,
+  getCurrentWeekSundayIso,
+  getMidweekDayDateIso,
   getSprintDayDateIso,
-  getUpcomingSundayIso,
 } from './dateUtils';
 
 export function createEmptySnapshot(): AppSnapshot {
@@ -23,8 +24,11 @@ export function createEmptySnapshot(): AppSnapshot {
 }
 
 export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot {
-  const sundayIso = baseSundayIso ?? getUpcomingSundayIso();
+  const sundayIso = baseSundayIso ?? getCurrentWeekSundayIso();
   const mondayIso = getSprintDayDateIso(sundayIso, 'monday');
+  const tueIso = getMidweekDayDateIso(sundayIso, 'tuesday');
+  const wedIso = getMidweekDayDateIso(sundayIso, 'wednesday');
+  const thuIso = getMidweekDayDateIso(sundayIso, 'thursday');
   const nowIso = new Date().toISOString();
   const sprintId = 'sprint-example-1';
 
@@ -344,6 +348,60 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         title: 'שיחה שבועית עם לקוח אולפן',
         start: combineDateAndTimeIso(mondayIso, '10:00'),
         end: combineDateAndTimeIso(mondayIso, '11:00'),
+        calendar_id: 'primary',
+        is_locked: true,
+      },
+      {
+        id: 'ext-ex-tue-1',
+        source: 'google_external',
+        title: 'הוראה בבית ספר (כיתות ט׳–י׳)',
+        start: combineDateAndTimeIso(tueIso, '08:00'),
+        end: combineDateAndTimeIso(tueIso, '11:15'),
+        calendar_id: 'primary',
+        is_locked: true,
+      },
+      {
+        id: 'ext-ex-tue-2',
+        source: 'google_external',
+        title: 'ישיבת צוות פדגוגית',
+        start: combineDateAndTimeIso(tueIso, '13:00'),
+        end: combineDateAndTimeIso(tueIso, '14:15'),
+        calendar_id: 'primary',
+        is_locked: true,
+      },
+      {
+        id: 'ext-ex-wed-1',
+        source: 'google_external',
+        title: 'שיעורי בוקר והדרכה',
+        start: combineDateAndTimeIso(wedIso, '08:30'),
+        end: combineDateAndTimeIso(wedIso, '12:00'),
+        calendar_id: 'primary',
+        is_locked: true,
+      },
+      {
+        id: 'ext-ex-wed-2',
+        source: 'google_external',
+        title: 'איסוף הבת וזמן משפחה',
+        start: combineDateAndTimeIso(wedIso, '15:30'),
+        end: combineDateAndTimeIso(wedIso, '16:30'),
+        calendar_id: 'primary',
+        is_locked: true,
+      },
+      {
+        id: 'ext-ex-thu-1',
+        source: 'google_external',
+        title: 'הקלטת ערוצים באולפן',
+        start: combineDateAndTimeIso(thuIso, '09:00'),
+        end: combineDateAndTimeIso(thuIso, '11:30'),
+        calendar_id: 'primary',
+        is_locked: true,
+      },
+      {
+        id: 'ext-ex-thu-2',
+        source: 'google_external',
+        title: 'שיחת תיאום הפקה',
+        start: combineDateAndTimeIso(thuIso, '13:30'),
+        end: combineDateAndTimeIso(thuIso, '14:30'),
         calendar_id: 'primary',
         is_locked: true,
       },

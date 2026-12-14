@@ -1,6 +1,19 @@
-import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Scissors, Trash2 } from 'lucide-react';
-import { formatMinutesAsHoursHebrew } from '../../lib/dateUtils';
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  Scissors,
+  Trash2,
+} from 'lucide-react';
+import {
+  formatMinutesAsHoursHebrew,
+  getCurrentWeekSundayIso,
+} from '../../lib/dateUtils';
+import {
+  calculateMidweekSummary,
+  detectMidweekDayPlans,
+} from '../../lib/midweekEngine';
 import { buildMondayWrapUpSummary } from '../../lib/sprintLifecycle';
 import { useSprint } from '../../store/SprintContext';
 import { Button } from '../ui/Button';
@@ -10,18 +23,22 @@ export interface MondayWrapUpModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCompleted?: () => void;
+  onGoToMidweek?: () => void;
 }
 
 export function MondayWrapUpModal({
   isOpen,
   onClose,
   onCompleted,
+  onGoToMidweek,
 }: MondayWrapUpModalProps) {
   const {
+    settings,
     activeSprint,
     tasks,
     parkingLot,
     focusSessions,
+    externalEvents,
     completeMondayWrapUp,
     splitStuckTask,
     deleteTask,
@@ -57,6 +74,19 @@ export function MondayWrapUpModal({
     ? buildMondayWrapUpSummary(activeSprint, tasks, focusSessions)
     : null;
 
+  const weekStartDate =
+    activeSprint?.week_start_date ?? getCurrentWeekSundayIso();
+
+  const midweekSummary = useMemo(() => {
+    const dayPlans = detectMidweekDayPlans({
+      weekStartDate,
+      settings,
+      tasks,
+      externalEvents,
+    });
+    return calculateMidweekSummary(dayPlans, tasks);
+  }, [weekStartDate, settings, tasks, externalEvents]);
+
   return (
     <Modal
       isOpen={isOpen}
@@ -66,19 +96,31 @@ export function MondayWrapUpModal({
       size="md"
       footer={
         wrappedResult ? (
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={handleClose}>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button variant="ghost" onClick={handleClose}>
               סגור
             </Button>
             {onCompleted && (
               <Button
-                variant="primary"
+                variant="outline"
                 onClick={() => {
                   handleClose();
                   onCompleted();
                 }}
               >
                 לתכנון מוצ&quot;ש הבא
+              </Button>
+            )}
+            {onGoToMidweek && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  handleClose();
+                  onGoToMidweek();
+                }}
+              >
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                <span>תכנן חלונות לשאר השבוע (שלישי–שישי)</span>
               </Button>
             )}
           </div>
@@ -120,6 +162,27 @@ export function MondayWrapUpModal({
                     סומנו במחסן לפיצול או מחיקה).
                   </>
                 )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#DFCDBA] bg-[#FAF5EC] p-4">
+            <CalendarClock className="h-5 w-5 shrink-0 text-[#6B4423] mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-bold text-[#2E241C]">
+                מוכנות רגועה להמשך השבוע (שלישי–שישי)
+              </p>
+              <p className="mt-1 text-xs sm:text-sm text-[#5E5045] leading-relaxed">
+                זוהו{' '}
+                <span dir="ltr" className="tabular-nums font-bold text-[#2E241C]">
+                  {midweekSummary.pockets_count}
+                </span>{' '}
+                חלונות עבודה פנויים בשעות היום (סה&quot;כ{' '}
+                {formatMinutesAsHoursHebrew(midweekSummary.total_free_minutes)}) לפני{' '}
+                <span dir="ltr" className="tabular-nums font-semibold">
+                  {settings.midweek_pickup_time ?? '15:30'}
+                </span>
+                , שיאפשרו להשלים שאריות ולהתקדם ברגוע בלי לפגוע בערבים.
               </p>
             </div>
           </div>

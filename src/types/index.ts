@@ -25,10 +25,13 @@ export type SprintStatus = 'planning' | 'active' | 'completed';
 export type FocusOutcome = 'completed' | 'paused' | 'stopped_at_limit';
 
 /** לשוניות הניווט הראשיות */
-export type AppTab = 'today' | 'calendar' | 'motzash' | 'backlog';
+export type AppTab = 'today' | 'midweek' | 'calendar' | 'motzash' | 'backlog';
 
 /** יום בספרינט ראשון–שני */
 export type SprintDayKey = 'sunday' | 'monday';
+
+/** יום בהמשך השבוע (שלישי–שישי) */
+export type MidweekDayKey = 'tuesday' | 'wednesday' | 'thursday' | 'friday';
 
 /** הגדרות משתמש (UserSettings) */
 export interface UserSettings {
@@ -40,6 +43,10 @@ export interface UserSettings {
   selected_calendar_ids: string[];
   write_calendar_id: string | null;
   os_focus_shortcut_url?: string;
+  midweek_work_start?: string;
+  midweek_pickup_time?: string;
+  midweek_friday_end?: string;
+  midweek_min_pocket_minutes?: number;
 }
 
 /** ספרינט שבועי (WeeklySprint) */
@@ -229,4 +236,50 @@ export interface CalendarProvider {
   fetchEvents(rangeStartIso: string, rangeEndIso: string): Promise<CalendarEvent[]>;
   upsertSprintBlock(task: Task): Promise<string>;
   deleteSprintBlock(googleEventId: string): Promise<void>;
+}
+
+/** חלון זמן פנוי שזוהה במהלך שלישי–שישי */
+export interface MidweekPocket {
+  id: string;
+  day_key: MidweekDayKey;
+  date_iso: string;
+  start_iso: string;
+  end_iso: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  period_label: 'בוקר בעבודה' | 'אמצע היום' | 'לפני האיסוף' | 'שישי בבוקר';
+  quality: 'prime' | 'quick';
+}
+
+/** המלצת משימה מותאמת לחלון יום */
+export interface MidweekTaskSuggestion {
+  task: Task;
+  fit_score: number;
+  fit_label: string;
+  is_partial_chunk: boolean;
+  recommended_minutes: number;
+}
+
+/** תוכנית יום פנויים ועומס לשלישי–שישי */
+export interface MidweekDayPlan {
+  day_key: MidweekDayKey;
+  date_iso: string;
+  day_label: string;
+  window_start: string;
+  window_end: string;
+  busy_events: CalendarEvent[];
+  scheduled_tasks: Task[];
+  free_pockets: MidweekPocket[];
+  total_free_minutes: number;
+}
+
+/** סיכום חלונות ומוכנות להמשך השבוע */
+export interface MidweekSummary {
+  total_free_minutes: number;
+  pockets_count: number;
+  scheduled_tasks_count: number;
+  scheduled_minutes: number;
+  open_next_week_tasks_count: number;
+  completed_buffer_count: number;
 }

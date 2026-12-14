@@ -1,4 +1,10 @@
-import type { EnergySlot, HatType, TaskTier, UserSettings } from '../types';
+import type {
+  EnergySlot,
+  HatType,
+  MidweekDayKey,
+  TaskTier,
+  UserSettings,
+} from '../types';
 
 export const DEFAULT_USER_ID = 'local-user';
 
@@ -7,6 +13,27 @@ export const FOCUS_EXTENSION_MINUTES = 15;
 export const ROLLOVER_WARNING_THRESHOLD = 2;
 export const ERRANDS_CAP_MIN = 20;
 export const ERRANDS_CAP_MAX = 45;
+
+export const MIDWEEK_DAY_ORDER: readonly MidweekDayKey[] = [
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+];
+
+export const MIDWEEK_DAY_LABELS: Record<MidweekDayKey, string> = {
+  tuesday: 'יום שלישי',
+  wednesday: 'יום רביעי',
+  thursday: 'יום חמישי',
+  friday: 'יום שישי',
+};
+
+export const MIDWEEK_DAY_SHORT_LABELS: Record<MidweekDayKey, string> = {
+  tuesday: 'שלישי',
+  wednesday: 'רביעי',
+  thursday: 'חמישי',
+  friday: 'שישי',
+};
 
 export const DEFAULT_SETTINGS: UserSettings = {
   user_id: DEFAULT_USER_ID,
@@ -17,6 +44,10 @@ export const DEFAULT_SETTINGS: UserSettings = {
   selected_calendar_ids: ['primary'],
   write_calendar_id: null,
   os_focus_shortcut_url: '',
+  midweek_work_start: '08:00',
+  midweek_pickup_time: '15:30',
+  midweek_friday_end: '12:30',
+  midweek_min_pocket_minutes: 20,
 };
 
 export const HAT_ORDER: readonly HatType[] = [

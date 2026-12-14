@@ -31,7 +31,8 @@ import {
   addMinutesToIso,
   combineDateAndTimeIso,
   formatTime24h,
-  getSprintDayDateIso,
+  getCurrentWeekSundayIso,
+  getMidweekDayDateIso,
   getUpcomingSundayIso,
   intervalsOverlap,
   parseTimeToMinutes,
@@ -122,7 +123,10 @@ export interface SprintContextValue {
     rolledOverCount: number;
     flaggedForSplitIds: string[];
   } | null>;
-  startFocusSession: (taskId: string) => Promise<FocusSession | null>;
+  startFocusSession: (
+    taskId: string,
+    plannedMinutesOverride?: number,
+  ) => Promise<FocusSession | null>;
   pauseFocusSession: () => Promise<void>;
   resumeFocusSession: () => Promise<void>;
   extendFocusSession: () => Promise<void>;
@@ -513,13 +517,16 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const dayOfWeek = new Date(startMs).getDay();
+      const isSprintDay = dayOfWeek === 0 || dayOfWeek === 1;
+
       const startMinutes = parseTimeToMinutes(formatTime24h(startIso));
       const peakStart = parseTimeToMinutes(current.settings.morning_peak_start);
       const peakEnd = parseTimeToMinutes(current.settings.morning_peak_end);
       const isInMorningPeak =
         startMinutes >= peakStart && startMinutes < peakEnd;
 
-      if (isInMorningPeak) {
+      if (isSprintDay && isInMorningPeak) {
         const slotCheck = canScheduleTaskInSlot(task, 'morning_peak');
         if (!slotCheck.allowed) {
           setActionError(
@@ -545,9 +552,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const nowIso = new Date().toISOString();
       let updatedTask: Task = {
         ...task,
-        sprint_id: task.sprint_id ?? current.activeSprint?.id ?? null,
+        sprint_id: isSprintDay
+          ? (task.sprint_id ?? current.activeSprint?.id ?? null)
+          : task.sprint_id,
         status:
-          task.status === 'backlog' && current.activeSprint
+          isSprintDay && task.status === 'backlog' && current.activeSprint
             ? 'planned'
             : task.status,
         scheduled_start: startIso,
@@ -884,12 +893,20 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   }, [commitSnapshot]);
 
   const startFocusSession = useCallback(
-    async (taskId: string): Promise<FocusSession | null> => {
+    async (
+      taskId: string,
+      plannedMinutesOverride?: number,
+    ): Promise<FocusSession | null> => {
       const current = snapshotRef.current;
       const targetTask = current.tasks.find((t) => t.id === taskId);
       if (!targetTask) {
         return null;
       }
+
+      const plannedMinutes =
+        plannedMinutesOverride && plannedMinutesOverride > 0
+          ? Math.max(5, Math.round(plannedMinutesOverride))
+          : Math.max(5, targetTask.estimated_minutes);
 
       const nowIso = new Date().toISOString();
       const newSession: FocusSession = {
@@ -897,7 +914,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         task_id: taskId,
         started_at: nowIso,
         ended_at: null,
-        planned_minutes: Math.max(5, targetTask.estimated_minutes),
+        planned_minutes: plannedMinutes,
         actual_minutes: 0,
         extensions_used: 0,
         focus_breaks_count: 0,
@@ -1159,12 +1176,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     async (rangeStartIso?: string, rangeEndIso?: string): Promise<void> => {
       const baseSunday =
         snapshotRef.current.activeSprint?.week_start_date ??
-        getUpcomingSundayIso();
-      const mondayIso = getSprintDayDateIso(baseSunday, 'monday');
+        getCurrentWeekSundayIso();
+      const fridayIso = getMidweekDayDateIso(baseSunday, 'friday');
       const startIso =
         rangeStartIso ?? combineDateAndTimeIso(baseSunday, '00:00');
       const endIso =
-        rangeEndIso ?? addMinutesToIso(combineDateAndTimeIso(mondayIso, '23:59'), 1);
+        rangeEndIso ?? addMinutesToIso(combineDateAndTimeIso(fridayIso, '23:59'), 1);
 
       if (!googleCalendarService.isConnected()) {
         setCalendarSync(googleCalendarService.getSyncState());

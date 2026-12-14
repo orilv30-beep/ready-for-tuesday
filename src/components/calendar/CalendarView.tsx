@@ -3,7 +3,7 @@ import { CalendarPlus } from 'lucide-react';
 import type { CalendarEvent, SprintDayKey } from '../../types';
 import { calculateSprintCapacity } from '../../lib/capacityEngine';
 import {
-  formatHebrewFullDate, formatRelativeSyncTimeHebrew, getSprintDayDateIso, getTodaySprintDayKey, getUpcomingSundayIso,
+  formatHebrewFullDate, formatRelativeSyncTimeHebrew, getMidweekDayDateIso, getSprintDayDateIso, getTodaySprintDayKey, getUpcomingSundayIso,
 } from '../../lib/dateUtils';
 import { useSprint } from '../../store/SprintContext';
 import { Button } from '../ui/Button';
@@ -89,8 +89,8 @@ export function CalendarView({
 
   const handleSync = () => {
     const sundayStart = `${weekStartSundayIso}T00:00:00`;
-    const mondayEnd = `${getSprintDayDateIso(weekStartSundayIso, 'monday')}T23:59:59`;
-    void syncGoogleCalendar(sundayStart, mondayEnd);
+    const fridayEnd = `${getMidweekDayDateIso(weekStartSundayIso, 'friday')}T23:59:59`;
+    void syncGoogleCalendar(sundayStart, fridayEnd);
   };
 
   const showSyncErrorBanner =

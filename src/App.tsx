@@ -9,6 +9,7 @@ import { AppHeader } from './components/layout/AppHeader';
 import { DesktopShell } from './components/layout/DesktopShell';
 import { MondayWrapUpModal } from './components/modals/MondayWrapUpModal';
 import { SettingsModal } from './components/modals/SettingsModal';
+import { MidweekView } from './components/midweek/MidweekView';
 import { MotzashWizardView } from './components/motzash/MotzashWizardView';
 import { TodayView } from './components/today/TodayView';
 
@@ -28,8 +29,8 @@ function AppShell() {
     : new Date().toISOString();
   const dateLabel = formatHebrewFullDate(todayIso);
 
-  const handleStartFocus = (taskId: string) => {
-    void startFocusSession(taskId);
+  const handleStartFocus = (taskId: string, plannedMinutes?: number) => {
+    void startFocusSession(taskId, plannedMinutes);
   };
 
   const openGeneralSettings = () => {
@@ -69,6 +70,13 @@ function AppShell() {
             onOpenCalendarSettings={openCalendarSettings}
           />
         )}
+        {activeTab === 'midweek' && (
+          <MidweekView
+            onStartFocus={handleStartFocus}
+            onOpenCalendarSettings={openCalendarSettings}
+            onNavigateTab={setActiveTab}
+          />
+        )}
         {activeTab === 'calendar' && (
           <CalendarView
             onStartFocus={handleStartFocus}
@@ -93,6 +101,7 @@ function AppShell() {
         isOpen={wrapUpOpen}
         onClose={() => setWrapUpOpen(false)}
         onCompleted={() => setActiveTab('motzash')}
+        onGoToMidweek={() => setActiveTab('midweek')}
       />
     </>
   );

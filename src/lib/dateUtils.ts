@@ -1,4 +1,4 @@
-import type { SprintDayKey } from '../types';
+import type { MidweekDayKey, SprintDayKey } from '../types';
 
 const HEBREW_WEEKDAYS = [
   'יום ראשון',
@@ -24,6 +24,13 @@ const HEBREW_MONTHS = [
   'נובמבר',
   'דצמבר',
 ] as const;
+
+const MIDWEEK_DAY_OFFSET: Record<MidweekDayKey, number> = {
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+};
 
 function pad2(value: number): string {
   return String(Math.floor(value)).padStart(2, '0');
@@ -54,6 +61,21 @@ export function getUpcomingSundayIso(fromDate: Date = new Date()): string {
   return formatLocalDateIso(local);
 }
 
+export function getCurrentWeekSundayIso(fromDate: Date = new Date()): string {
+  const local = new Date(
+    fromDate.getFullYear(),
+    fromDate.getMonth(),
+    fromDate.getDate(),
+  );
+  const dayOfWeek = local.getDay();
+  if (dayOfWeek === 6) {
+    local.setDate(local.getDate() + 1);
+  } else {
+    local.setDate(local.getDate() - dayOfWeek);
+  }
+  return formatLocalDateIso(local);
+}
+
 export function getSprintDayDateIso(
   weekStartSundayIso: string,
   day: SprintDayKey,
@@ -64,8 +86,53 @@ export function getSprintDayDateIso(
   return `${utcDate.getUTCFullYear()}-${pad2(utcDate.getUTCMonth() + 1)}-${pad2(utcDate.getUTCDate())}`;
 }
 
+export function getMidweekDayDateIso(
+  weekStartSundayIso: string,
+  day: MidweekDayKey,
+): string {
+  const [year, month, dayNum] = parseDateParts(weekStartSundayIso);
+  const offset = MIDWEEK_DAY_OFFSET[day];
+  const utcDate = new Date(Date.UTC(year, month - 1, dayNum + offset));
+  return `${utcDate.getUTCFullYear()}-${pad2(utcDate.getUTCMonth() + 1)}-${pad2(utcDate.getUTCDate())}`;
+}
+
+export function getEventLocalDateIso(isoDateTime: string): string {
+  if (
+    /^\d{4}-\d{2}-\d{2}T/.test(isoDateTime) &&
+    !isoDateTime.endsWith('Z') &&
+    !/[+-]\d{2}:\d{2}$/.test(isoDateTime)
+  ) {
+    return isoDateTime.slice(0, 10);
+  }
+  const date = new Date(isoDateTime);
+  if (Number.isNaN(date.getTime())) {
+    return isoDateTime.slice(0, 10);
+  }
+  return formatLocalDateIso(date);
+}
+
 export function getTodaySprintDayKey(now: Date = new Date()): SprintDayKey {
   return now.getDay() === 1 ? 'monday' : 'sunday';
+}
+
+export function isMidweekDay(now: Date = new Date()): boolean {
+  const day = now.getDay();
+  return day >= 2 && day <= 5;
+}
+
+export function getDefaultMidweekDayKey(
+  now: Date = new Date(),
+): MidweekDayKey {
+  switch (now.getDay()) {
+    case 3:
+      return 'wednesday';
+    case 4:
+      return 'thursday';
+    case 5:
+      return 'friday';
+    default:
+      return 'tuesday';
+  }
 }
 
 export function formatHebrewFullDate(isoDateOrDateTime: string): string {

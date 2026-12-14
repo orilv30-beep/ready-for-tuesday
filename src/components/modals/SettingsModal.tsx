@@ -638,7 +638,7 @@ export function SettingsModal({
                 }}
                 placeholder="1234567890-xxxx.apps.googleusercontent.com"
                 aria-label="מזהה לקוח Google OAuth"
-                className="w-full h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
 
               {trimmedClientInput.length > 0 &&

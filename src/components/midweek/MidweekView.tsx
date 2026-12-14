@@ -257,7 +257,7 @@ export function MidweekView({
                   dir="ltr"
                   value={workStartInput}
                   onChange={(e) => setWorkStartInput(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
+                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
                 />
               </label>
               <label className="block space-y-1">
@@ -269,7 +269,7 @@ export function MidweekView({
                   dir="ltr"
                   value={pickupInput}
                   onChange={(e) => setPickupInput(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
+                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
                 />
               </label>
               <label className="block space-y-1">
@@ -281,7 +281,7 @@ export function MidweekView({
                   dir="ltr"
                   value={fridayInput}
                   onChange={(e) => setFridayInput(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
+                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
                 />
               </label>
               <label className="block space-y-1">
@@ -291,7 +291,7 @@ export function MidweekView({
                 <select
                   value={minPocketInput}
                   onChange={(e) => setMinPocketInput(Number(e.target.value))}
-                  className="w-full h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs"
+                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs"
                 >
                   <option value={15}>15 דק&apos;</option>
                   <option value={20}>20 דק&apos;</option>

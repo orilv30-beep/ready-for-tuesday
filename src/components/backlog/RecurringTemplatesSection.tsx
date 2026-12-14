@@ -111,7 +111,7 @@ export function RecurringTemplatesSection({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={`שם תבנית (${HAT_META[selectedHat].shortLabel})...`}
-            className="flex-1 min-w-[160px] h-9 rounded-lg border border-[#E2D6C5] px-2.5 text-xs text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
+            className="flex-1 min-w-[160px] h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2.5 text-xs text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
           />
           <input
             type="number"
@@ -122,7 +122,7 @@ export function RecurringTemplatesSection({
             value={minutes}
             onChange={(e) => setMinutes(Number(e.target.value))}
             aria-label="משך בדקות"
-            className="w-16 h-9 rounded-lg border border-[#E2D6C5] px-2 text-xs text-center tabular-nums"
+            className="w-20 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2 text-xs text-center tabular-nums"
           />
           <Button type="submit" variant="primary" size="sm" loading={submitting}>
             {editingId ? 'עדכן' : 'שמור'}

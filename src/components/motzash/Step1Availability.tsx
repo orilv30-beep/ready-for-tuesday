@@ -162,13 +162,13 @@ export function Step1Availability({
                   {manualError}
                 </p>
               )}
-              <input type="text" value={blockTitle} onChange={(e) => setBlockTitle(e.target.value)} placeholder="כותרת החסימה..." className="col-span-1 sm:col-span-4 h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs" />
-              <select value={blockDay} onChange={(e) => setBlockDay(e.target.value as SprintDayKey)} className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs">
+              <input type="text" value={blockTitle} onChange={(e) => setBlockTitle(e.target.value)} placeholder="כותרת החסימה..." className="col-span-1 sm:col-span-4 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs" />
+              <select value={blockDay} onChange={(e) => setBlockDay(e.target.value as SprintDayKey)} className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs">
                 <option value="sunday">ראשון</option>
                 <option value="monday">שני</option>
               </select>
-              <input type="time" dir="ltr" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
-              <input type="time" dir="ltr" value={blockEnd} onChange={(e) => setBlockEnd(e.target.value)} className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
+              <input type="time" dir="ltr" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
+              <input type="time" dir="ltr" value={blockEnd} onChange={(e) => setBlockEnd(e.target.value)} className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
               <Button type="submit" variant="primary" size="sm">הוסף</Button>
             </form>
           )}

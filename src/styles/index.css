@@ -68,6 +68,9 @@
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-heading);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: manipulation;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -77,6 +80,15 @@
     min-height: 100dvh;
     background-color: var(--bg-canvas);
     color: var(--text-heading);
+  }
+}
+
+/* מניעת זום אוטומטי בטלפון בעת הקלדה או בחירה בשדות קלט (iOS Safari מבצע זום מתחת ל-16px) */
+@media (max-width: 767px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
   }
 }
 

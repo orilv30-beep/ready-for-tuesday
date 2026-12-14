@@ -242,21 +242,21 @@ export function MidweekDayScheduleCard({
                 value={blockTitle}
                 onChange={(e) => setBlockTitle(e.target.value)}
                 placeholder="למשל: שיעור כיתה י׳ / ישיבה..."
-                className="col-span-1 sm:col-span-3 h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
+                className="col-span-1 sm:col-span-3 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
               />
               <input
                 type="time"
                 dir="ltr"
                 value={blockStart}
                 onChange={(e) => setBlockStart(e.target.value)}
-                className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums"
+                className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums"
               />
               <input
                 type="time"
                 dir="ltr"
                 value={blockEnd}
                 onChange={(e) => setBlockEnd(e.target.value)}
-                className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums"
+                className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums"
               />
               <Button type="submit" variant="primary" size="sm">
                 שמור חסימה

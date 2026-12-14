@@ -363,7 +363,9 @@ export class GoogleCalendarService implements CalendarProvider {
       );
     }
 
-    await this.loadGisScript();
+    if (!window.google?.accounts?.oauth2) {
+      await this.loadGisScript();
+    }
     const oauth2 = window.google?.accounts?.oauth2;
     if (!oauth2) {
       throw new Error('לא ניתן היה לטעון את רכיב ההזדהות של Google.');

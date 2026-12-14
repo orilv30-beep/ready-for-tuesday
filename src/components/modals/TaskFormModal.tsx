@@ -236,7 +236,7 @@ export function TaskFormModal({
                 <span dir="ltr" className="tabular-nums">{mins}</span> דק&apos;
               </button>
             ))}
-            <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-20 h-8 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
+            <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-24 h-10 sm:h-8 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
           </div>
         </div>
 

@@ -52,7 +52,7 @@ export function AppHeader({
                 {TAB_SUBTITLES[activeTab]}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-[#8C7D70] truncate">{dateLabel}</p>
+            <p className="text-xs text-[#8C7D70] truncate">{dateLabel}</p>
           </div>
         </div>
 
@@ -70,7 +70,7 @@ export function AppHeader({
               onClick={onOpenWrapUp}
               aria-label="סיכום ספרינט – שני בערב"
               title="סיכום ספרינט – שני בערב"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DECBB4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-medium text-[#6B4423] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] transition-colors cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-[#DECBB4] bg-[#FFFDF9] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#6B4423] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] transition-colors cursor-pointer"
             >
               <CalendarCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="sm:hidden">סיכום</span>
@@ -84,7 +84,7 @@ export function AppHeader({
               onClick={onOpenNightGuard}
               aria-label="שומר לילה"
               title="שומר לילה"
-              className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+              className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
                 isNightActive
                   ? 'border-[#C49A6C] bg-[#F5E8C7] text-[#6B4423] hover:bg-[#EFE0B5]'
                   : 'border-[#DECBB4] bg-[#FFFDF9] text-[#5E5045] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] hover:text-[#2E241C]'
@@ -98,7 +98,7 @@ export function AppHeader({
             type="button"
             onClick={onOpenSettings}
             aria-label="הגדרות מערכת"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#DECBB4] bg-[#FFFDF9] text-[#5E5045] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DECBB4] bg-[#FFFDF9] text-[#5E5045] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -107,7 +107,7 @@ export function AppHeader({
 
       {hasActiveStudioProject && (
         <div className="sm:hidden border-t border-[#E2D6C5]/60 bg-[#FAF6F0] px-4 py-1.5 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E7C6B3] bg-[#F4E1D5] px-2.5 py-0.5 text-[11px] font-medium text-[#A65E3E]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E7C6B3] bg-[#F4E1D5] px-2.5 py-0.5 text-xs font-medium text-[#A65E3E]">
             <Headphones className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>אולפן: פרויקט פתוח פעיל</span>
           </span>

@@ -18,6 +18,7 @@ import {
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 export interface MidweekDayScheduleCardProps {
   dayPlan: MidweekDayPlan;
@@ -80,7 +81,7 @@ export function MidweekDayScheduleCard({
             </span>
           </p>
         </div>
-        <span className="rounded-full bg-[#F3EBDC] px-2.5 py-0.5 text-[11px] font-medium text-[#5E5045]">
+        <span className="rounded-full bg-[#F3EBDC] px-2.5 py-0.5 text-xs font-medium text-[#5E5045]">
           {dayPlan.day_label}
         </span>
       </div>
@@ -122,11 +123,14 @@ export function MidweekDayScheduleCard({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <HatBadge hat={task.hat} tier={task.tier} />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <HatBadge hat={task.hat} tier={task.tier} />
+                        {task.is_sample && <SampleBadge />}
+                      </div>
                       <p className="text-sm font-bold text-[#2E241C] leading-snug">
                         {task.title}
                       </p>
-                      <p className="text-[11px] text-[#5E5045]">
+                      <p className="text-xs text-[#5E5045]">
                         <span dir="ltr" className="tabular-nums font-semibold">
                           {startStr}–{endStr}
                         </span>{' '}
@@ -143,7 +147,7 @@ export function MidweekDayScheduleCard({
                       onClick={() => onUnscheduleTask(task.id)}
                       aria-label={`הסר את ${task.title} מהיום`}
                       title="הסר משיבוץ היום"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-white hover:text-[#B44332] cursor-pointer shrink-0"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-white hover:text-[#B44332] cursor-pointer shrink-0"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -199,13 +203,20 @@ export function MidweekDayScheduleCard({
                   >
                     ({formatTime24h(ev.start)}–{formatTime24h(ev.end)})
                   </span>
+                  <span className="rounded-full bg-white/75 px-1.5 py-0.5 text-xs text-[#6E6862]">
+                    {ev.source === 'schedule_fixed'
+                      ? 'לו"ז קבוע'
+                      : ev.calendar_id === 'manual'
+                        ? 'ידני'
+                        : 'יומן'}
+                  </span>
                 </div>
                 {ev.calendar_id === 'manual' && (
                   <button
                     type="button"
                     onClick={() => void onDeleteManualBlock(ev.id)}
                     aria-label={`מחק חסימה ${ev.title}`}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6E6862] hover:text-[#B44332] cursor-pointer shrink-0"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6862] hover:bg-white/70 hover:text-[#B44332] cursor-pointer shrink-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -247,7 +258,7 @@ export function MidweekDayScheduleCard({
               />
               <div className="grid grid-cols-2 gap-2 items-end">
                 <label className="block space-y-1 min-w-0">
-                  <span className="block text-[11px] font-medium text-[#5E5045]">
+                  <span className="block text-xs font-medium text-[#5E5045]">
                     משעה
                   </span>
                   <input
@@ -259,7 +270,7 @@ export function MidweekDayScheduleCard({
                   />
                 </label>
                 <label className="block space-y-1 min-w-0">
-                  <span className="block text-[11px] font-medium text-[#5E5045]">
+                  <span className="block text-xs font-medium text-[#5E5045]">
                     עד שעה
                   </span>
                   <input

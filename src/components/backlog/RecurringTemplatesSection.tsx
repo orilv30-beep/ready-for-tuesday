@@ -5,6 +5,7 @@ import { HAT_META } from '../../lib/constants';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 interface RecurringTemplatesSectionProps {
   templates: RecurringTemplate[];
@@ -124,7 +125,7 @@ export function RecurringTemplatesSection({
             aria-label="משך בדקות"
             className="w-20 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] px-2 text-xs text-center tabular-nums"
           />
-          <Button type="submit" variant="primary" size="sm" loading={submitting} className="h-10 sm:h-9 shrink-0">
+          <Button type="submit" variant="primary" size="sm" loading={submitting} className="min-h-11 sm:h-9 shrink-0">
             {editingId ? 'עדכן' : 'שמור'}
           </Button>
         </form>
@@ -151,8 +152,9 @@ export function RecurringTemplatesSection({
                     </>
                   )}
                 </p>
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-1 flex flex-wrap items-center gap-2">
                   <HatBadge hat={tpl.hat} size="sm" showIcon={false} />
+                  {tpl.is_sample && <SampleBadge />}
                   <span className="text-xs text-[#8C7D70]">
                     <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">
                       {tpl.default_estimated_minutes}
@@ -166,7 +168,7 @@ export function RecurringTemplatesSection({
                   type="button"
                   onClick={() => handleStartEdit(tpl)}
                   aria-label={`ערוך תבנית ${tpl.title}`}
-                  className="rounded-lg p-1.5 text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -174,7 +176,7 @@ export function RecurringTemplatesSection({
                   type="button"
                   onClick={() => void onDeleteTemplate(tpl.id)}
                   aria-label={`מחק תבנית ${tpl.title}`}
-                  className="rounded-lg p-1.5 text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>

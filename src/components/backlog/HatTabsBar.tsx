@@ -61,7 +61,7 @@ export function HatTabsBar({
             aria-selected={isActive}
             onClick={() => onSelectHat(tab.id)}
             className={[
-              'inline-flex items-center justify-between sm:justify-start gap-1.5 rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer',
+              'inline-flex min-h-11 items-center justify-between sm:justify-start gap-1.5 rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer',
               isActive
                 ? `${tab.activeClass} font-bold shadow-xs`
                 : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]',
@@ -73,7 +73,7 @@ export function HatTabsBar({
             </span>
             <span
               dir="ltr"
-              className="tabular-nums rounded-full bg-white/75 px-1.5 py-0.5 text-[11px] font-semibold text-[#5E5045] shrink-0"
+              className="tabular-nums rounded-full bg-white/75 px-1.5 py-0.5 text-xs font-semibold text-[#5E5045] shrink-0"
             >
               ({countsByHat[tab.id]})
             </span>

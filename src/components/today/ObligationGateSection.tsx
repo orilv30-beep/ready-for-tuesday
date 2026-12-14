@@ -3,6 +3,7 @@ import type { SprintProgress, Task } from '../../types';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 export interface ObligationGateSectionProps {
   progress: SprintProgress;
@@ -40,7 +41,7 @@ export function ObligationGateSection({
           <button
             type="button"
             onClick={onRevokeOverride}
-            className="text-[11px] font-medium text-[#8C7D70] hover:text-[#2E241C] underline cursor-pointer"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] underline cursor-pointer"
           >
             נעל בחזרה
           </button>
@@ -150,14 +151,18 @@ export function ObligationGateSection({
                         type="button"
                         onClick={() => onToggleDone(task.id)}
                         aria-label={isDone ? `בטל סימון של ${task.title}` : `סמן את ${task.title} כהושלם`}
-                        className={[
-                          'mt-0.5 sm:mt-0 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer',
-                          isDone
-                            ? 'animate-check-pop border-[#5C5266] bg-[#5C5266] text-white'
-                            : 'border-[#C4B4A2] bg-white text-transparent hover:border-[#5C5266]',
-                        ].join(' ')}
+                        className="-ms-2 -my-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer group"
                       >
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span
+                          className={[
+                            'flex h-5 w-5 items-center justify-center rounded-md border transition-colors',
+                            isDone
+                              ? 'animate-check-pop border-[#5C5266] bg-[#5C5266] text-white'
+                              : 'border-[#C4B4A2] bg-white text-transparent group-hover:border-[#5C5266]',
+                          ].join(' ')}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
                       </button>
 
                       <p
@@ -179,6 +184,7 @@ export function ObligationGateSection({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                      {task.is_sample && <SampleBadge />}
                       <HatBadge hat="personal_projects" />
                       {!isDone && (
                         <button
@@ -186,7 +192,7 @@ export function ObligationGateSection({
                           onClick={() => onStartFocus(task.id)}
                           title="התחל פוקוס"
                           aria-label={`התחל פוקוס על ${task.title}`}
-                          className="rounded-lg bg-[#EAE6EE] p-1.5 text-[#5C5266] hover:bg-[#DCD5E3] transition-colors cursor-pointer"
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAE6EE] text-[#5C5266] hover:bg-[#DCD5E3] transition-colors cursor-pointer"
                         >
                           <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                         </button>

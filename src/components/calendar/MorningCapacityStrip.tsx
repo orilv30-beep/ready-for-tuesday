@@ -21,7 +21,7 @@ export function MorningCapacityStrip({
     <Card variant="default" padding="sm">
       <div className="grid grid-cols-3 text-center">
         <div className="flex flex-col justify-between min-w-0 px-2 py-1 border-e border-[#E2D6C5]">
-          <p className="text-[11px] font-medium text-[#8C7D70] leading-tight">
+          <p className="text-xs font-medium text-[#8C7D70] leading-tight">
             קיבולת בוקר (שיא הריכוז)
           </p>
           <p className="mt-1 text-sm sm:text-base font-bold text-[#2E241C]">
@@ -33,7 +33,7 @@ export function MorningCapacityStrip({
         </div>
 
         <div className="flex flex-col justify-between min-w-0 px-2 py-1 border-e border-[#E2D6C5]">
-          <p className="text-[11px] font-medium text-[#8C7D70] leading-tight">
+          <p className="text-xs font-medium text-[#8C7D70] leading-tight">
             מתוכנן בספרינט
           </p>
           <p className="mt-1 text-sm sm:text-base font-bold text-[#6B4423]">
@@ -45,7 +45,7 @@ export function MorningCapacityStrip({
         </div>
 
         <div className="flex flex-col justify-between min-w-0 px-2 py-1">
-          <p className="text-[11px] font-medium text-[#8C7D70] leading-tight">
+          <p className="text-xs font-medium text-[#8C7D70] leading-tight">
             {isOver ? 'חריגת עומס בבוקר' : 'זמן פנוי שנותר'}
           </p>
           <p

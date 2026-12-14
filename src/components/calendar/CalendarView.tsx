@@ -3,8 +3,9 @@ import { CalendarPlus } from 'lucide-react';
 import type { CalendarEvent, SprintDayKey } from '../../types';
 import { calculateSprintCapacity } from '../../lib/capacityEngine';
 import {
-  formatHebrewFullDate, formatRelativeSyncTimeHebrew, getMidweekDayDateIso, getSprintDayDateIso, getTodaySprintDayKey, getUpcomingSundayIso,
+  formatHebrewFullDate, formatLastUpdatedHebrew, formatRelativeSyncTimeHebrew, getMidweekDayDateIso, getSprintDayDateIso, getTodaySprintDayKey, getUpcomingSundayIso,
 } from '../../lib/dateUtils';
+import { buildScheduleBusyEventsForDate } from '../../lib/scheduleEngine';
 import { useSprint } from '../../store/SprintContext';
 import { Button } from '../ui/Button';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
@@ -34,7 +35,7 @@ export function CalendarView({
   const {
     asyncState, settings, activeSprint, tasks, externalEvents, calendarSync, isGoogleCalendarConfigured,
     actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
-    unscheduleTaskBlock, deleteManualExternalEvent,
+    reconnectGoogleCalendar, unscheduleTaskBlock, deleteManualExternalEvent,
   } = useSprint();
 
   const [selectedDay, setSelectedDay] = useState<SprintDayKey>(() => getTodaySprintDayKey());
@@ -45,6 +46,7 @@ export function CalendarView({
   const dayEventsByDay = useMemo(() => {
     const buildForDay = (dayKey: SprintDayKey): CalendarEvent[] => {
       const targetDate = getSprintDayDateIso(weekStartSundayIso, dayKey);
+      const scheduleBlocks = buildScheduleBusyEventsForDate(targetDate, settings);
       const externals = externalEvents.filter((ev) => getEventLocalDateIso(ev.start) === targetDate);
       const sprintBlocks: CalendarEvent[] = tasks
         .filter((t) => t.scheduled_start && t.scheduled_end && getEventLocalDateIso(t.scheduled_start) === targetDate)
@@ -59,11 +61,12 @@ export function CalendarView({
           hat: t.hat,
           tier: t.tier,
           is_anchor: activeSprint?.anchor_task_id === t.id,
+          is_sample: t.is_sample,
         }));
-      return [...externals, ...sprintBlocks];
+      return [...scheduleBlocks, ...externals, ...sprintBlocks];
     };
     return { sunday: buildForDay('sunday'), monday: buildForDay('monday') };
-  }, [weekStartSundayIso, externalEvents, tasks, activeSprint?.anchor_task_id]);
+  }, [weekStartSundayIso, settings, externalEvents, tasks, activeSprint?.anchor_task_id]);
 
   if (asyncState.status === 'loading') {
     return <LoadingSkeleton variant="calendar" />;
@@ -111,10 +114,12 @@ export function CalendarView({
         formattedDate={formatHebrewFullDate(selectedDateIso)}
         calendarSync={calendarSync}
         relativeSyncLabel={formatRelativeSyncTimeHebrew(calendarSync.last_synced_at)}
+        cachedUpdatedLabel={formatLastUpdatedHebrew(calendarSync.last_synced_at)}
         embedded={embedded}
         onSelectDay={setSelectedDay}
         onJumpToday={() => setSelectedDay(getTodaySprintDayKey())}
         onSync={handleSync}
+        onReconnect={() => void reconnectGoogleCalendar()}
         onConnect={() => {
           if (!isGoogleCalendarConfigured && onOpenCalendarSettings) {
             onOpenCalendarSettings();
@@ -132,9 +137,11 @@ export function CalendarView({
 
       <DayTimeline
         events={dayEventsByDay[selectedDay]}
+        selectedDateIso={selectedDateIso}
         morningPeakStart={settings.morning_peak_start}
         morningPeakEnd={settings.morning_peak_end}
         afternoonEnd={settings.afternoon_end}
+        autoScrollToNow={!embedded}
         onAddBlock={() => setIsAddModalOpen(true)}
         onStartFocus={onStartFocus}
         onUnscheduleTask={(taskId) => void unscheduleTaskBlock(taskId)}
@@ -146,7 +153,7 @@ export function CalendarView({
           <CalendarPlus className="h-4 w-4" aria-hidden="true" />
           <span>הוסף בלוק ליומן</span>
         </Button>
-        <p className="text-[11px] text-[#8C7D70] text-center sm:text-end">
+        <p className="text-xs text-[#8C7D70] text-center sm:text-end">
           {calendarSync.status === 'synced'
             ? 'בלוקי הספרינט נשמרים ליומן Google Calendar; לחץ "סנכרן" לעדכון אירועים חיצוניים.'
             : 'מצב מקומי — ניתן לשבץ בלוקים ידנית ולחבר יומן מההגדרות.'}

@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Pencil, Plus, Scissors, Trash2 } from 'lucide-rea
 import type { Task } from '../../types';
 import { isRolloverSplitRecommended } from '../../lib/gatekeeperEngine';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 interface BacklogTaskRowProps {
   task: Task;
@@ -42,6 +43,7 @@ export function BacklogTaskRow({
 
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#5E5045]">
             <HatBadge tier={task.tier} size="sm" showIcon={false} />
+            {task.is_sample && <SampleBadge />}
             <span className="text-[#8C7D70]">
               <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">
                 {task.estimated_minutes}
@@ -49,7 +51,7 @@ export function BacklogTaskRow({
               דק&apos;
             </span>
             {task.first_micro_step && (
-              <span className="truncate max-w-full text-[11px] text-[#8C7D70]">
+              <span className="truncate max-w-full text-xs text-[#8C7D70]">
                 צעד ראשון: {task.first_micro_step}
               </span>
             )}
@@ -61,7 +63,7 @@ export function BacklogTaskRow({
             type="button"
             onClick={() => onToggleInSprint(task.id)}
             className={[
-              'inline-flex min-h-[36px] items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+              'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer',
               inSprint
                 ? 'border-[#5A6E4D] bg-[#E6ECE1] text-[#4A6B42]'
                 : 'border-[#E2D6C5] bg-[#FAF6F0] text-[#5E5045] hover:bg-[#F4EFE6]',
@@ -84,7 +86,7 @@ export function BacklogTaskRow({
             type="button"
             onClick={() => onEdit(task)}
             aria-label={`ערוך את ${task.title}`}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
           >
             <Pencil className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -94,14 +96,14 @@ export function BacklogTaskRow({
               <button
                 type="button"
                 onClick={() => onDelete(task.id)}
-                className="min-h-[36px] rounded-lg bg-[#B44332] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#963526] cursor-pointer"
+                className="min-h-11 min-w-11 rounded-lg bg-[#B44332] px-3 py-2 text-xs font-semibold text-white hover:bg-[#963526] cursor-pointer"
               >
                 אשר מחיקה
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
-                className="min-h-[36px] rounded-lg border border-[#E2D6C5] bg-white px-2.5 py-1 text-xs font-medium text-[#5E5045] hover:bg-[#F4EFE6] cursor-pointer"
+                className="min-h-11 min-w-11 rounded-lg border border-[#E2D6C5] bg-white px-3 py-2 text-xs font-medium text-[#5E5045] hover:bg-[#F4EFE6] cursor-pointer"
               >
                 בטל
               </button>
@@ -111,7 +113,7 @@ export function BacklogTaskRow({
               type="button"
               onClick={() => setConfirmDelete(true)}
               aria-label={`מחק את ${task.title}`}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -135,7 +137,7 @@ export function BacklogTaskRow({
             <button
               type="button"
               onClick={() => onSplit(task.id)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#C49A6C] bg-white px-2 py-1 text-[11px] font-semibold text-[#6B4423] hover:bg-[#FAF6F0] cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-[#C49A6C] bg-white px-3 py-2 text-xs font-semibold text-[#6B4423] hover:bg-[#FAF6F0] cursor-pointer"
             >
               <Scissors className="h-3 w-3" aria-hidden="true" />
               <span>פצל ל-2</span>
@@ -143,7 +145,7 @@ export function BacklogTaskRow({
             <button
               type="button"
               onClick={() => onDelete(task.id)}
-              className="rounded-lg border border-[#E5B8B0] bg-white px-2 py-1 text-[11px] font-semibold text-[#B44332] hover:bg-[#FDF2F0] cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#E5B8B0] bg-white px-3 py-2 text-xs font-semibold text-[#B44332] hover:bg-[#FDF2F0] cursor-pointer"
             >
               מחק
             </button>

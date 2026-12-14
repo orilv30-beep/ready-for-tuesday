@@ -146,7 +146,7 @@ export function FocusModeScreen() {
           />
         </div>
 
-        <footer className="pt-2 pb-4 text-center space-y-2.5">
+        <footer className="pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-center space-y-2.5">
           <div className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DECBB4] bg-[#FFFDF9]/90 px-4 py-2 text-xs text-[#5E5045] shadow-2xs">
             <span>אתה בשיא הריכוז. רק המשימה הזו קיימת עכשיו.</span>
             <SprintShoeIcon className="h-4 w-4 text-[#6B4423] shrink-0" />

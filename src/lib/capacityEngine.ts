@@ -16,6 +16,7 @@ import {
   intervalsOverlap,
   parseTimeToMinutes,
 } from './dateUtils';
+import { buildScheduleBusyEventsForDate } from './scheduleEngine';
 
 interface TimeInterval {
   start: number;
@@ -82,9 +83,15 @@ export function calculateDayExternalBlockedMorningMinutes(
     return 0;
   }
 
+  const scheduleBusyEvents = buildScheduleBusyEventsForDate(dateIso, settings);
+  const allBlockingEvents = [...scheduleBusyEvents, ...externalEvents];
+
   const clipped: TimeInterval[] = [];
-  for (const event of externalEvents) {
-    if (event.source !== 'google_external') {
+  for (const event of allBlockingEvents) {
+    if (
+      event.source !== 'google_external' &&
+      event.source !== 'schedule_fixed'
+    ) {
       continue;
     }
     const evStart = new Date(event.start).getTime();

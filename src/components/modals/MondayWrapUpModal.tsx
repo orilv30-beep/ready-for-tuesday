@@ -16,6 +16,7 @@ import {
   detectMidweekDayPlans,
 } from '../../lib/midweekEngine';
 import { getWeekNightSummary } from '../../lib/nightGuardEngine';
+import { getMidweekDefaultPickupLabel } from '../../lib/scheduleEngine';
 import { buildMondayWrapUpSummary } from '../../lib/sprintLifecycle';
 import { useSprint } from '../../store/SprintContext';
 import { Button } from '../ui/Button';
@@ -187,7 +188,7 @@ export function MondayWrapUpModal({
                 חלונות עבודה פנויים בשעות היום (סה&quot;כ{' '}
                 {formatMinutesAsHoursHebrew(midweekSummary.total_free_minutes)}) לפני{' '}
                 <span dir="ltr" className="tabular-nums font-semibold">
-                  {settings.midweek_pickup_time ?? '15:30'}
+                  {getMidweekDefaultPickupLabel(settings)}
                 </span>
                 , שיאפשרו להשלים שאריות ולהתקדם ברגוע בלי לפגוע בערבים.
               </p>
@@ -309,7 +310,7 @@ export function MondayWrapUpModal({
                         type="button"
                         onClick={() => void deleteTask(task.id)}
                         aria-label={`מחק ${task.title}`}
-                        className="rounded-lg p-1.5 text-[#B44332] hover:bg-[#F5DDD9] transition-colors cursor-pointer"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-[#B44332] hover:bg-[#F5DDD9] transition-colors cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>

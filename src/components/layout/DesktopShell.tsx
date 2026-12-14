@@ -42,7 +42,7 @@ export function DesktopShell({
               <SprintBrandMedallion size="md" variant="dark" />
               <div className="text-start">
                 <p className="text-sm font-bold text-[#FAF3E8] leading-tight">מוכן לשלישי</p>
-                <p className="text-[11px] text-[#DFCBB3]">ספרינט ראשון–שני</p>
+                <p className="text-xs text-[#DFCBB3]">ספרינט ראשון–שני</p>
               </div>
             </div>
 
@@ -57,7 +57,7 @@ export function DesktopShell({
                     onClick={() => onSelectTab(item.id)}
                     aria-current={isActive ? 'page' : undefined}
                     className={[
-                      'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 cursor-pointer text-start',
+                      'flex w-full min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 cursor-pointer text-start',
                       isActive
                         ? 'bg-[#FAF5EC] text-[#3E2412] font-bold shadow-[0_4px_12px_rgba(20,10,4,0.28)] border border-[#E9D7BC]'
                         : 'text-[#EFE2D0]/90 hover:bg-white/10 hover:text-white font-medium border border-transparent',
@@ -82,7 +82,7 @@ export function DesktopShell({
               <button
                 type="button"
                 onClick={onOpenWrapUp}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-[#FAF3E8] hover:bg-white/18 transition-colors cursor-pointer text-start"
+                className="flex w-full min-h-11 items-center gap-2.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-[#FAF3E8] hover:bg-white/18 transition-colors cursor-pointer text-start"
               >
                 <CalendarCheck2 className="h-4 w-4 shrink-0 text-[#E5C69A]" aria-hidden="true" />
                 <span>סיכום ספרינט – שני בערב</span>
@@ -93,7 +93,7 @@ export function DesktopShell({
                 type="button"
                 onClick={onOpenNightGuard}
                 className={[
-                  'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
+                  'flex w-full min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
                   isNightActive
                     ? 'border border-[#E5C69A]/50 bg-[#E5C69A]/20 text-[#FAF3E8] hover:bg-[#E5C69A]/30'
                     : 'text-[#EFE2D0]/90 hover:bg-white/10 hover:text-white',
@@ -106,7 +106,7 @@ export function DesktopShell({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#EFE2D0]/90 hover:bg-white/10 hover:text-white transition-colors cursor-pointer text-start"
+              className="flex w-full min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#EFE2D0]/90 hover:bg-white/10 hover:text-white transition-colors cursor-pointer text-start"
             >
               <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>הגדרות ויומן Google</span>
@@ -117,7 +117,7 @@ export function DesktopShell({
         {/* תוכן ראשי */}
         <div className="flex-1 min-w-0 flex flex-col">
           {header}
-          <main className="flex-1 min-w-0 mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6 pb-24 lg:pb-8 animate-surface-in">
+          <main className="flex-1 min-w-0 mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 sm:pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-8 animate-surface-in">
             {children}
           </main>
         </div>

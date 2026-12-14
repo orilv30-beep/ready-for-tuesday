@@ -35,7 +35,7 @@ export function TierFilterPills({
             aria-pressed={isActive}
             onClick={() => onSelectFilter(option.id)}
             className={[
-              'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+              'inline-flex min-h-11 min-w-11 sm:min-h-9 items-center justify-center rounded-full border px-3.5 py-2 sm:py-1.5 text-xs font-medium transition-colors cursor-pointer',
               isActive
                 ? 'border-[#6B4423] bg-[#6B4423] text-white font-semibold'
                 : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]',

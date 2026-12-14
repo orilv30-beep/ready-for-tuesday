@@ -28,7 +28,7 @@ export function ParkingLotBar({ onAddItem }: ParkingLotBarProps) {
           מגרסת הסחות:
         </label>
         {savedNotice && (
-          <span className="text-[11px] font-medium text-[#4A6B42]">
+          <span className="text-xs font-medium text-[#4A6B42]">
             נשמר לחלון הצהריים
           </span>
         )}

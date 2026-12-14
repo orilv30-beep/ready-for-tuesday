@@ -22,9 +22,9 @@ const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'min-h-8 px-3 py-1.5 text-xs rounded-lg gap-1.5',
-  md: 'min-h-10 px-4 py-2 text-sm rounded-xl gap-2',
-  lg: 'min-h-12 px-5 py-2.5 text-base rounded-xl gap-2.5 font-semibold',
+  sm: 'min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 px-3 py-2 sm:py-1.5 text-xs rounded-lg gap-1.5',
+  md: 'min-h-11 min-w-11 sm:min-h-10 px-4 py-2 text-sm rounded-xl gap-2',
+  lg: 'min-h-12 min-w-11 px-5 py-2.5 text-base rounded-xl gap-2.5 font-semibold',
 };
 
 export function Button({

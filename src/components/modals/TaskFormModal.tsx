@@ -177,7 +177,7 @@ export function TaskFormModal({
                   type="button"
                   onClick={() => handleHatChange(hatKey)}
                   className={[
-                    'min-w-0 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
+                    'min-w-0 min-h-11 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
                     isSelected ? `${meta.bgClass} ${meta.textClass} ${meta.borderClass} font-bold` : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]',
                   ].join(' ')}
                 >
@@ -219,7 +219,7 @@ export function TaskFormModal({
               <option value="morning_peak">שיא הריכוז (בוקר)</option>
               <option value="afternoon_light">צהריים / מעבר</option>
             </select>
-            {isErrandLockedAfternoon && <p className="mt-1 text-[11px] text-[#7D6548]">סידורים ובית משובצים לחלון צהריים בלבד.</p>}
+            {isErrandLockedAfternoon && <p className="mt-1 text-xs text-[#7D6548]">סידורים ובית משובצים לחלון צהריים בלבד.</p>}
           </div>
         </div>
 
@@ -231,7 +231,7 @@ export function TaskFormModal({
                 key={mins}
                 type="button"
                 onClick={() => setEstimatedMinutes(mins)}
-                className={['rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors', estimatedMinutes === mins ? 'border-[#6B4423] bg-[#6B4423] text-white' : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]'].join(' ')}
+                className={['min-h-11 min-w-11 sm:min-h-9 rounded-lg border px-3 py-2 sm:py-1.5 text-xs font-medium cursor-pointer transition-colors', estimatedMinutes === mins ? 'border-[#6B4423] bg-[#6B4423] text-white' : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]'].join(' ')}
               >
                 <span dir="ltr" className="tabular-nums">{mins}</span> דק&apos;
               </button>

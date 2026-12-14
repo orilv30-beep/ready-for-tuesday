@@ -33,6 +33,47 @@ export type SprintDayKey = 'sunday' | 'monday';
 /** יום בהמשך השבוע (שלישי–שישי) */
 export type MidweekDayKey = 'tuesday' | 'wednesday' | 'thursday' | 'friday';
 
+/** מפתח יום בשבוע (ראשון–שבת) */
+export type WeekdayKey =
+  | 'sunday'
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday';
+
+/** אירוע קבוע חוזר ביום בשבוע (למשל לימודים בשלישי בערב) */
+export interface FixedRecurringEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+}
+
+/** בלוק בית ספר יומי (ניתן לכיבוי בימי סטודיו/חופש) */
+export interface DaySchoolBlock {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
+
+/** בלוק איסוף יומי מהגן (חסימה של ~30 דק') */
+export interface DayPickupBlock {
+  enabled: boolean;
+  time: string;
+}
+
+/** לו"ז קבוע ליום בודד בשבוע */
+export interface DaySchedule {
+  school: DaySchoolBlock;
+  pickup: DayPickupBlock;
+  fixed_events: FixedRecurringEvent[];
+}
+
+/** לו"ז קבוע לכל ימי השבוע (ראשון–שבת) */
+export type WeeklySchedule = Record<WeekdayKey, DaySchedule>;
+
 /** יום בשבוע (0 = ראשון ... 6 = שבת) */
 export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -80,6 +121,7 @@ export interface NightLogEntry {
   closed_at: string;
   trigger?: NightSlipTrigger;
   note?: string;
+  is_sample?: boolean;
 }
 
 /** סטטוס מחושב של שומר הלילה בזמן אמת */
@@ -115,6 +157,24 @@ export interface NightWeekSummary {
   top_trigger: { trigger: NightSlipTrigger; count: number } | null;
 }
 
+/** סוג תזכורת מקומית ב-PWA */
+export type ReminderType =
+  | 'daycare_pickup'
+  | 'motzash_planning'
+  | 'night_guard_shutdown'
+  | 'focus_start';
+
+/** הגדרות התראות מקומיות (NotificationSettings) */
+export interface NotificationSettings {
+  enabled: boolean;
+  daycare_pickup_enabled: boolean;
+  motzash_planning_enabled: boolean;
+  motzash_planning_time: string;
+  night_guard_enabled: boolean;
+  focus_start_enabled: boolean;
+  focus_start_time: string;
+}
+
 /** הגדרות משתמש (UserSettings) */
 export interface UserSettings {
   user_id: string;
@@ -125,11 +185,13 @@ export interface UserSettings {
   selected_calendar_ids: string[];
   write_calendar_id: string | null;
   os_focus_shortcut_url?: string;
+  weekly_schedule: WeeklySchedule;
   midweek_work_start?: string;
   midweek_pickup_time?: string;
   midweek_friday_end?: string;
   midweek_min_pocket_minutes?: number;
   night_guard: NightGuardSettings;
+  notifications: NotificationSettings;
 }
 
 /** ספרינט שבועי (WeeklySprint) */
@@ -142,6 +204,7 @@ export interface WeeklySprint {
   anchor_task_id: string | null;
   motzash_completed_at: string | null;
   completed_at: string | null;
+  is_sample?: boolean;
 }
 
 /** משימה (Task) */
@@ -164,6 +227,7 @@ export interface Task {
   google_event_id: string | null;
   created_at: string;
   updated_at: string;
+  is_sample?: boolean;
 }
 
 /** קלט ליצירת משימה חדשה */
@@ -193,6 +257,7 @@ export interface RecurringTemplate {
   default_estimated_minutes: number;
   default_done_definition?: string;
   default_first_micro_step?: string;
+  is_sample?: boolean;
 }
 
 /** פריט במגרסת ההסחות (ParkingLotItem) */
@@ -203,6 +268,7 @@ export interface ParkingLotItem {
   captured_during_task_id: string | null;
   created_at: string;
   processed: boolean;
+  is_sample?: boolean;
 }
 
 /** סשן פוקוס נעול (FocusSession) */
@@ -221,10 +287,10 @@ export interface FocusSession {
   first_step_done?: boolean;
 }
 
-/** אירוע בציר הזמן (אירוע חיצוני נעול מ-Google Calendar או בלוק ספרינט) */
+/** אירוע בציר הזמן (אירוע חיצוני נעול מ-Google Calendar, לו"ז קבוע או בלוק ספרינט) */
 export interface CalendarEvent {
   id: string;
-  source: 'google_external' | 'sprint_block';
+  source: 'google_external' | 'sprint_block' | 'schedule_fixed';
   title: string;
   start: string;
   end: string;
@@ -234,14 +300,16 @@ export interface CalendarEvent {
   hat?: HatType;
   tier?: TaskTier;
   is_anchor?: boolean;
+  is_sample?: boolean;
 }
 
 /** מצב סנכרון מול Google Calendar */
 export interface CalendarSyncState {
-  status: 'disconnected' | 'syncing' | 'synced' | 'error';
+  status: 'disconnected' | 'syncing' | 'synced' | 'needs_reconnect' | 'error';
   last_synced_at: string | null;
   sync_token: string | null;
   error_message: string | null;
+  is_using_cache?: boolean;
 }
 
 /** סיכום קיבולת בוקר ובדיקת ריאליות */
@@ -295,7 +363,7 @@ export interface AsyncState<T> {
   error: string | null;
 }
 
-/** חוזה שכבת הנתונים (מאפשר החלפה חלקה בין LocalStorage ל-Supabase) */
+/** חוזה שכבת הנתונים המקומית (LocalStorage) */
 export interface AppSnapshot {
   settings: UserSettings;
   activeSprint: WeeklySprint | null;

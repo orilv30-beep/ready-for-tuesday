@@ -1,12 +1,16 @@
 import type {
+  DaySchedule,
   EnergySlot,
   HatType,
   MidweekDayKey,
   NightGuardSettings,
   NightSlipTrigger,
+  NotificationSettings,
   TaskTier,
   UserSettings,
   WeekdayIndex,
+  WeekdayKey,
+  WeeklySchedule,
 } from '../types';
 
 export const DEFAULT_USER_ID = 'local-user';
@@ -37,6 +41,116 @@ export const MIDWEEK_DAY_SHORT_LABELS: Record<MidweekDayKey, string> = {
   thursday: 'חמישי',
   friday: 'שישי',
 };
+
+export const PICKUP_BLOCK_DURATION_MINUTES = 30;
+
+export const WEEKDAY_ORDER: readonly WeekdayKey[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
+
+export const WORK_WEEKDAY_ORDER: readonly WeekdayKey[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+];
+
+export const WEEKDAY_LABELS: Record<WeekdayKey, string> = {
+  sunday: 'ראשון',
+  monday: 'שני',
+  tuesday: 'שלישי',
+  wednesday: 'רביעי',
+  thursday: 'חמישי',
+  friday: 'שישי',
+  saturday: 'שבת',
+};
+
+export const WEEKDAY_FULL_LABELS: Record<WeekdayKey, string> = {
+  sunday: 'יום ראשון',
+  monday: 'יום שני',
+  tuesday: 'יום שלישי',
+  wednesday: 'יום רביעי',
+  thursday: 'יום חמישי',
+  friday: 'יום שישי',
+  saturday: 'שבת',
+};
+
+export const DEFAULT_WEEKLY_SCHEDULE: WeeklySchedule = {
+  sunday: {
+    school: { enabled: false, start: '08:00', end: '14:00' },
+    pickup: { enabled: true, time: '15:45' },
+    fixed_events: [],
+  },
+  monday: {
+    school: { enabled: false, start: '08:00', end: '14:00' },
+    pickup: { enabled: true, time: '15:45' },
+    fixed_events: [],
+  },
+  tuesday: {
+    school: { enabled: true, start: '08:00', end: '14:00' },
+    pickup: { enabled: true, time: '15:45' },
+    fixed_events: [
+      {
+        id: 'fixed-tue-studies',
+        title: 'לימודים',
+        start: '16:30',
+        end: '21:30',
+      },
+    ],
+  },
+  wednesday: {
+    school: { enabled: true, start: '08:00', end: '14:00' },
+    pickup: { enabled: true, time: '15:45' },
+    fixed_events: [],
+  },
+  thursday: {
+    school: { enabled: true, start: '08:00', end: '14:00' },
+    pickup: { enabled: true, time: '15:45' },
+    fixed_events: [],
+  },
+  friday: {
+    school: { enabled: true, start: '08:00', end: '14:00' },
+    pickup: { enabled: true, time: '15:45' },
+    fixed_events: [],
+  },
+  saturday: {
+    school: { enabled: false, start: '08:00', end: '14:00' },
+    pickup: { enabled: false, time: '15:45' },
+    fixed_events: [],
+  },
+};
+
+export function cloneDaySchedule(source: DaySchedule): DaySchedule {
+  return {
+    school: { ...source.school },
+    pickup: { ...source.pickup },
+    fixed_events: source.fixed_events.map((ev) => ({ ...ev })),
+  };
+}
+
+export function cloneWeeklySchedule(source: WeeklySchedule): WeeklySchedule {
+  return {
+    sunday: cloneDaySchedule(source.sunday),
+    monday: cloneDaySchedule(source.monday),
+    tuesday: cloneDaySchedule(source.tuesday),
+    wednesday: cloneDaySchedule(source.wednesday),
+    thursday: cloneDaySchedule(source.thursday),
+    friday: cloneDaySchedule(source.friday),
+    saturday: cloneDaySchedule(source.saturday),
+  };
+}
+
+export function cloneDefaultWeeklySchedule(): WeeklySchedule {
+  return cloneWeeklySchedule(DEFAULT_WEEKLY_SCHEDULE);
+}
 
 export const DEFAULT_NIGHT_GUARD_SETTINGS: NightGuardSettings = {
   enabled: true,
@@ -94,6 +208,20 @@ export const NIGHT_SLIP_TRIGGER_LABELS: Record<NightSlipTrigger, string> = {
   other: 'אחר',
 };
 
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  enabled: false,
+  daycare_pickup_enabled: true,
+  motzash_planning_enabled: true,
+  motzash_planning_time: '20:00',
+  night_guard_enabled: true,
+  focus_start_enabled: false,
+  focus_start_time: '08:30',
+};
+
+export function cloneDefaultNotificationSettings(): NotificationSettings {
+  return { ...DEFAULT_NOTIFICATION_SETTINGS };
+}
+
 export const DEFAULT_SETTINGS: UserSettings = {
   user_id: DEFAULT_USER_ID,
   morning_peak_start: '08:30',
@@ -103,11 +231,13 @@ export const DEFAULT_SETTINGS: UserSettings = {
   selected_calendar_ids: ['primary'],
   write_calendar_id: null,
   os_focus_shortcut_url: '',
+  weekly_schedule: cloneDefaultWeeklySchedule(),
   midweek_work_start: '08:00',
-  midweek_pickup_time: '15:30',
-  midweek_friday_end: '12:30',
+  midweek_pickup_time: '15:45',
+  midweek_friday_end: '15:45',
   midweek_min_pocket_minutes: 20,
   night_guard: cloneDefaultNightGuardSettings(),
+  notifications: cloneDefaultNotificationSettings(),
 };
 
 export const HAT_ORDER: readonly HatType[] = [

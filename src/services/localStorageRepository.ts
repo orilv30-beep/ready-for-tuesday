@@ -10,6 +10,7 @@ import type {
   NightLogEntry,
   NightLogStatus,
   NightSlipTrigger,
+  NotificationSettings,
   ParkingLotItem,
   RecurringTemplate,
   SprintStatus,
@@ -22,9 +23,12 @@ import type {
 } from '../types';
 import {
   cloneDefaultNightGuardSettings,
+  cloneDefaultNotificationSettings,
   DEFAULT_NIGHT_GUARD_SETTINGS,
+  DEFAULT_NOTIFICATION_SETTINGS,
   DEFAULT_SETTINGS,
 } from '../lib/constants';
+import { normalizeWeeklySchedule } from '../lib/scheduleEngine';
 import { createEmptySnapshot } from '../lib/seedData';
 
 const STORAGE_KEY = 'ready_for_tuesday_snapshot_v1';
@@ -175,6 +179,7 @@ function validateNightLogEntry(raw: unknown): NightLogEntry | null {
     closed_at: raw.closed_at,
     trigger: raw.trigger,
     note: raw.note,
+    ...(isBoolean(raw.is_sample) ? { is_sample: raw.is_sample } : {}),
   };
 }
 
@@ -221,7 +226,48 @@ function isFocusOutcome(value: unknown): value is FocusOutcome {
   );
 }
 
-function validateSettings(raw: unknown): UserSettings | null {
+const HHMM_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function validateNotificationSettingsObject(
+  raw: unknown,
+): NotificationSettings | null {
+  if (raw === undefined || raw === null) {
+    return cloneDefaultNotificationSettings();
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  return {
+    enabled: isBoolean(raw.enabled)
+      ? raw.enabled
+      : DEFAULT_NOTIFICATION_SETTINGS.enabled,
+    daycare_pickup_enabled: isBoolean(raw.daycare_pickup_enabled)
+      ? raw.daycare_pickup_enabled
+      : DEFAULT_NOTIFICATION_SETTINGS.daycare_pickup_enabled,
+    motzash_planning_enabled: isBoolean(raw.motzash_planning_enabled)
+      ? raw.motzash_planning_enabled
+      : DEFAULT_NOTIFICATION_SETTINGS.motzash_planning_enabled,
+    motzash_planning_time:
+      isString(raw.motzash_planning_time) &&
+      HHMM_TIME_REGEX.test(raw.motzash_planning_time.trim())
+        ? raw.motzash_planning_time.trim()
+        : DEFAULT_NOTIFICATION_SETTINGS.motzash_planning_time,
+    night_guard_enabled: isBoolean(raw.night_guard_enabled)
+      ? raw.night_guard_enabled
+      : DEFAULT_NOTIFICATION_SETTINGS.night_guard_enabled,
+    focus_start_enabled: isBoolean(raw.focus_start_enabled)
+      ? raw.focus_start_enabled
+      : DEFAULT_NOTIFICATION_SETTINGS.focus_start_enabled,
+    focus_start_time:
+      isString(raw.focus_start_time) &&
+      HHMM_TIME_REGEX.test(raw.focus_start_time.trim())
+        ? raw.focus_start_time.trim()
+        : DEFAULT_NOTIFICATION_SETTINGS.focus_start_time,
+  };
+}
+
+export function validateSettings(raw: unknown): UserSettings | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -243,6 +289,13 @@ function validateSettings(raw: unknown): UserSettings | null {
     return null;
   }
 
+  const notifications = validateNotificationSettingsObject(raw.notifications);
+  if (!notifications) {
+    return null;
+  }
+
+  const weeklySchedule = normalizeWeeklySchedule(raw.weekly_schedule);
+
   return {
     user_id: raw.user_id,
     morning_peak_start: raw.morning_peak_start,
@@ -254,6 +307,7 @@ function validateSettings(raw: unknown): UserSettings | null {
     os_focus_shortcut_url: isString(raw.os_focus_shortcut_url)
       ? raw.os_focus_shortcut_url
       : DEFAULT_SETTINGS.os_focus_shortcut_url,
+    weekly_schedule: weeklySchedule,
     midweek_work_start: isString(raw.midweek_work_start)
       ? raw.midweek_work_start
       : DEFAULT_SETTINGS.midweek_work_start,
@@ -267,6 +321,7 @@ function validateSettings(raw: unknown): UserSettings | null {
       ? raw.midweek_min_pocket_minutes
       : DEFAULT_SETTINGS.midweek_min_pocket_minutes,
     night_guard: nightGuard,
+    notifications,
   };
 }
 
@@ -289,6 +344,11 @@ function validateSprint(raw: unknown): WeeklySprint | null {
   ) {
     return null;
   }
+  const isSample = isBoolean(raw.is_sample)
+    ? raw.is_sample
+    : raw.id.startsWith('sprint-example-')
+      ? true
+      : undefined;
   return {
     id: raw.id,
     user_id: raw.user_id,
@@ -298,6 +358,7 @@ function validateSprint(raw: unknown): WeeklySprint | null {
     anchor_task_id: raw.anchor_task_id,
     motzash_completed_at: raw.motzash_completed_at,
     completed_at: raw.completed_at,
+    ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
 
@@ -327,6 +388,11 @@ function validateTask(raw: unknown): Task | null {
   ) {
     return null;
   }
+  const isSample = isBoolean(raw.is_sample)
+    ? raw.is_sample
+    : raw.id.startsWith('task-ex-')
+      ? true
+      : undefined;
   return {
     id: raw.id,
     user_id: raw.user_id,
@@ -346,6 +412,7 @@ function validateTask(raw: unknown): Task | null {
     google_event_id: raw.google_event_id,
     created_at: raw.created_at,
     updated_at: raw.updated_at,
+    ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
 
@@ -363,6 +430,11 @@ function validateTemplate(raw: unknown): RecurringTemplate | null {
   ) {
     return null;
   }
+  const isSample = isBoolean(raw.is_sample)
+    ? raw.is_sample
+    : raw.id.startsWith('tpl-ex-')
+      ? true
+      : undefined;
   return {
     id: raw.id,
     user_id: raw.user_id,
@@ -376,6 +448,7 @@ function validateTemplate(raw: unknown): RecurringTemplate | null {
     default_first_micro_step: isString(raw.default_first_micro_step)
       ? raw.default_first_micro_step
       : undefined,
+    ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
 
@@ -393,6 +466,11 @@ function validateParkingItem(raw: unknown): ParkingLotItem | null {
   ) {
     return null;
   }
+  const isSample = isBoolean(raw.is_sample)
+    ? raw.is_sample
+    : raw.id.startsWith('parking-ex-')
+      ? true
+      : undefined;
   return {
     id: raw.id,
     user_id: raw.user_id,
@@ -400,6 +478,7 @@ function validateParkingItem(raw: unknown): ParkingLotItem | null {
     captured_during_task_id: raw.captured_during_task_id,
     created_at: raw.created_at,
     processed: raw.processed,
+    ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
 
@@ -462,7 +541,9 @@ function validateCalendarEvent(raw: unknown): CalendarEvent | null {
     return null;
   }
   const source =
-    raw.source === 'google_external' || raw.source === 'sprint_block'
+    raw.source === 'google_external' ||
+    raw.source === 'sprint_block' ||
+    raw.source === 'schedule_fixed'
       ? raw.source
       : null;
   if (
@@ -475,6 +556,11 @@ function validateCalendarEvent(raw: unknown): CalendarEvent | null {
   ) {
     return null;
   }
+  const isSample = isBoolean(raw.is_sample)
+    ? raw.is_sample
+    : raw.id.startsWith('ext-ex-')
+      ? true
+      : undefined;
   return {
     id: raw.id,
     source,
@@ -487,6 +573,7 @@ function validateCalendarEvent(raw: unknown): CalendarEvent | null {
     hat: isHatType(raw.hat) ? raw.hat : undefined,
     tier: isTaskTier(raw.tier) ? raw.tier : undefined,
     is_anchor: isBoolean(raw.is_anchor) ? raw.is_anchor : undefined,
+    ...(isSample !== undefined ? { is_sample: isSample } : {}),
   };
 }
 

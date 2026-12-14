@@ -117,7 +117,7 @@ export function AddBlockModal({
               <span className="block text-xs font-bold text-[#2E241C] mb-1">יום בספרינט</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(['sunday', 'monday'] as const).map((dayKey) => (
-                  <button key={dayKey} type="button" onClick={() => setDay(dayKey)} className={['h-10 rounded-xl border text-xs font-semibold cursor-pointer transition-colors', day === dayKey ? 'border-[#6B4423] bg-[#6B4423] text-white' : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]'].join(' ')}>
+                  <button key={dayKey} type="button" onClick={() => setDay(dayKey)} className={['min-h-11 sm:h-10 rounded-xl border text-xs font-semibold cursor-pointer transition-colors', day === dayKey ? 'border-[#6B4423] bg-[#6B4423] text-white' : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]'].join(' ')}>
                     {dayKey === 'sunday' ? 'יום ראשון' : 'יום שני'}
                   </button>
                 ))}

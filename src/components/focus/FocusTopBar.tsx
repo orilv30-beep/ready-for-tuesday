@@ -32,7 +32,7 @@ export function FocusTopBar({
         <button
           type="button"
           onClick={onExitTemporarily}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#DECBB4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-medium text-[#5E5045] shadow-2xs hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer shrink-0"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-[#DECBB4] bg-[#FFFDF9] px-3 py-2 text-xs font-medium text-[#5E5045] shadow-2xs hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer shrink-0"
         >
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           <span>יציאה זמנית</span>

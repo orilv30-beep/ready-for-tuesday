@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, DEFAULT_USER_ID } from '../lib/constants';
+import {
+  cloneDefaultWeeklySchedule,
+  DEFAULT_SETTINGS,
+  DEFAULT_USER_ID,
+} from '../lib/constants';
 import {
   combineDateAndTimeIso,
   getCurrentWeekSundayIso,
@@ -10,14 +14,28 @@ import {
   detectMidweekDayPlans,
   recommendTasksForPocket,
 } from '../lib/midweekEngine';
-import type { CalendarEvent, Task, UserSettings } from '../types';
+import type { CalendarEvent, Task, UserSettings, WeeklySchedule } from '../types';
+
+function makeNoSchoolSchedule(
+  pickupTime = '15:45',
+  fridayPickup = '12:30',
+): WeeklySchedule {
+  const schedule = cloneDefaultWeeklySchedule();
+  for (const key of ['tuesday', 'wednesday', 'thursday', 'friday'] as const) {
+    schedule[key].school.enabled = false;
+    schedule[key].pickup = {
+      enabled: true,
+      time: key === 'friday' ? fridayPickup : pickupTime,
+    };
+    schedule[key].fixed_events = [];
+  }
+  return schedule;
+}
 
 function makeSettings(overrides: Partial<UserSettings> = {}): UserSettings {
   return {
     ...DEFAULT_SETTINGS,
-    midweek_work_start: '08:00',
-    midweek_pickup_time: '15:30',
-    midweek_friday_end: '12:30',
+    weekly_schedule: cloneDefaultWeeklySchedule(),
     midweek_min_pocket_minutes: 20,
     ...overrides,
   };
@@ -94,12 +112,63 @@ describe('detectMidweekDayPlans', () => {
   const thursday = '2026-12-17';
   const friday = '2026-12-18';
 
-  it('detects daytime free gaps, merges overlapping busy blocks, and ignores short gaps', () => {
+  it('subtracts default school hours (08:00-14:00), pickup (15:45), and Tuesday evening studies (16:30-21:30)', () => {
+    const plans = detectMidweekDayPlans({
+      weekStartDate: weekStart,
+      settings: makeSettings(),
+      tasks: [],
+      externalEvents: [],
+    });
+
+    const tuePlan = plans.find((p) => p.day_key === 'tuesday')!;
+    const wedPlan = plans.find((p) => p.day_key === 'wednesday')!;
+    const friPlan = plans.find((p) => p.day_key === 'friday')!;
+
+    // Tuesday: 08:00-14:00 school, 15:45-16:15 pickup, 16:30-21:30 studies -> only 14:00-15:45 free (105m)
+    expect(tuePlan.window_end).toBe('15:45');
+    expect(
+      tuePlan.free_pockets.map((p) => [p.start_time, p.end_time, p.duration_minutes]),
+    ).toEqual([['14:00', '15:45', 105]]);
+    expect(tuePlan.total_free_minutes).toBe(105);
+    expect(tuePlan.busy_events.map((e) => e.title)).toEqual([
+      'בית ספר',
+      'איסוף מהגן',
+      'לימודים',
+    ]);
+
+    // Wednesday & Friday: school 08:00-14:00, pickup 15:45 -> 14:00-15:45 (105m)
+    expect(wedPlan.total_free_minutes).toBe(105);
+    expect(friPlan.total_free_minutes).toBe(105);
+  });
+
+  it('excludes Tuesday evening studies (16:30-21:30) even when pickup is turned off', () => {
+    const schedule = cloneDefaultWeeklySchedule();
+    schedule.tuesday.pickup.enabled = false;
+
+    const plans = detectMidweekDayPlans({
+      weekStartDate: weekStart,
+      settings: makeSettings({ weekly_schedule: schedule, afternoon_end: '22:00' }),
+      tasks: [],
+      externalEvents: [],
+    });
+
+    const tuePlan = plans.find((p) => p.day_key === 'tuesday')!;
+    // Free only between school end (14:00) and studies start (16:30) -> 150 min;
+    // 21:30-22:00 is 30 min after studies
+    expect(
+      tuePlan.free_pockets.map((p) => [p.start_time, p.end_time, p.duration_minutes]),
+    ).toEqual([
+      ['14:00', '16:30', 150],
+      ['21:30', '22:00', 30],
+    ]);
+  });
+
+  it('detects daytime free gaps, merges overlapping busy blocks, and ignores short gaps when school is off', () => {
     const events: CalendarEvent[] = [
       // Tuesday: overlapping busy blocks 08:30-10:00 + 09:30-11:00 -> merged 08:30-11:00
       // Gap before 08:30 is 30 min (08:00-08:30 >= 20 min -> kept)
       // Scheduled task 11:15-12:00 leaves a 15 min gap (11:00-11:15 < 20 min -> filtered out)
-      // Remaining gap 12:00-15:30 (210 min -> kept)
+      // Remaining gap 12:00-15:45 (225 min -> kept)
       makeEvent('ev-1', tuesday, '08:30', '10:00', 'שיעור בוקר'),
       makeEvent('ev-2', tuesday, '09:30', '11:00', 'הכנת סדנה'),
     ];
@@ -115,7 +184,7 @@ describe('detectMidweekDayPlans', () => {
 
     const plans = detectMidweekDayPlans({
       weekStartDate: weekStart,
-      settings: makeSettings(),
+      settings: makeSettings({ weekly_schedule: makeNoSchoolSchedule('15:45', '12:30') }),
       tasks,
       externalEvents: events,
     });
@@ -123,26 +192,26 @@ describe('detectMidweekDayPlans', () => {
     const tuePlan = plans.find((p) => p.day_key === 'tuesday')!;
     expect(tuePlan.free_pockets.map((p) => [p.start_time, p.end_time, p.duration_minutes])).toEqual([
       ['08:00', '08:30', 30],
-      ['12:00', '15:30', 210],
+      ['12:00', '15:45', 225],
     ]);
-    expect(tuePlan.total_free_minutes).toBe(240);
+    expect(tuePlan.total_free_minutes).toBe(255);
   });
 
-  it('strictly protects evening hours after pickup time and Friday closing time', () => {
+  it('strictly protects evening hours after pickup time and Friday pickup time', () => {
     const events: CalendarEvent[] = [
       // Wednesday has an evening dinner/class 17:00-19:00 and a late afternoon block 14:30-18:00
-      // Pockets must never cross past 15:30!
+      // Pockets must never cross past 15:45!
       makeEvent('ev-wed-evening', wednesday, '17:00', '19:00', 'זמן משפחה'),
       makeEvent('ev-wed-pickup-span', wednesday, '14:30', '18:00', 'פגישה ארוכה'),
-      // Thursday completely busy during day 08:00-15:30 -> 0 pockets even if evening is free
-      makeEvent('ev-thu-full', thursday, '08:00', '15:30', 'יום מרתון'),
-      // Friday busy 08:00-10:30 -> only 10:30-12:30 (120 min) protected by 12:30 Friday cutoff
+      // Thursday completely busy during day 08:00-15:45 -> 0 pockets even if evening is free
+      makeEvent('ev-thu-full', thursday, '08:00', '15:45', 'יום מרתון'),
+      // Friday busy 08:00-10:30 -> only 10:30-12:30 (120 min) protected by 12:30 Friday pickup
       makeEvent('ev-fri-morning', friday, '08:00', '10:30', 'סדנת בוקר'),
     ];
 
     const plans = detectMidweekDayPlans({
       weekStartDate: weekStart,
-      settings: makeSettings(),
+      settings: makeSettings({ weekly_schedule: makeNoSchoolSchedule('15:45', '12:30') }),
       tasks: [],
       externalEvents: events,
     });
@@ -151,7 +220,7 @@ describe('detectMidweekDayPlans', () => {
     const thuPlan = plans.find((p) => p.day_key === 'thursday')!;
     const friPlan = plans.find((p) => p.day_key === 'friday')!;
 
-    expect(wedPlan.window_end).toBe('15:30');
+    expect(wedPlan.window_end).toBe('15:45');
     expect(wedPlan.free_pockets).toHaveLength(1);
     expect(wedPlan.free_pockets[0]?.start_time).toBe('08:00');
     expect(wedPlan.free_pockets[0]?.end_time).toBe('14:30');
@@ -310,16 +379,16 @@ describe('calculateMidweekSummary', () => {
         tier: 'must_this_week',
         status: 'in_progress',
         estimated_minutes: 45,
-        scheduled_start: combineDateAndTimeIso(tuesday, '09:00'),
-        scheduled_end: combineDateAndTimeIso(tuesday, '09:45'),
+        scheduled_start: combineDateAndTimeIso(tuesday, '14:00'),
+        scheduled_end: combineDateAndTimeIso(tuesday, '14:45'),
       }),
       makeTask({
         id: 't-sched-thu',
         tier: 'buffer_next_week',
         status: 'in_progress',
         estimated_minutes: 30,
-        scheduled_start: combineDateAndTimeIso(thursday, '10:00'),
-        scheduled_end: combineDateAndTimeIso(thursday, '10:30'),
+        scheduled_start: combineDateAndTimeIso(thursday, '14:30'),
+        scheduled_end: combineDateAndTimeIso(thursday, '15:00'),
       }),
       makeTask({
         id: 't-open-must',
@@ -344,10 +413,14 @@ describe('calculateMidweekSummary', () => {
 
     const summary = calculateMidweekSummary(plans, tasks);
 
-    // Tue: 450 - 45 = 405; Wed: 450; Thu: 450 - 30 = 420; Fri: 270 -> Total free = 1545
-    expect(summary.total_free_minutes).toBe(1545);
-    // Tue has 2 pockets (08:00-09:00, 09:45-15:30), Wed has 1, Thu has 2, Fri has 1 -> 6
-    expect(summary.pockets_count).toBe(6);
+    // With default school 08:00-14:00 and pickup 15:45 (105m/day):
+    // Tue: 105 - 45 = 60 (14:45-15:45, 1 pocket)
+    // Wed: 105 (14:00-15:45, 1 pocket)
+    // Thu: 105 - 30 = 75 (14:00-14:30 [30m] + 15:00-15:45 [45m], 2 pockets)
+    // Fri: 105 (14:00-15:45, 1 pocket)
+    // Total free = 345, pockets = 5
+    expect(summary.total_free_minutes).toBe(345);
+    expect(summary.pockets_count).toBe(5);
     expect(summary.scheduled_tasks_count).toBe(2);
     expect(summary.scheduled_minutes).toBe(75);
     // Scheduled (not done) + backlog in must/buffer = 3 open tasks

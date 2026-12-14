@@ -161,7 +161,7 @@ export function NightGuardScreen({
   };
 
   return (
-    <div className="min-h-dvh bg-[#1D1713] text-[#FAF6F0] flex flex-col justify-between px-4 py-6 sm:px-6 sm:py-8">
+    <div className="min-h-dvh bg-[#1D1713] text-[#FAF6F0] flex flex-col justify-between px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
       <div className="mx-auto w-full max-w-xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#3D3128] bg-[#28201A] px-3 py-1.5 text-xs font-medium text-[#D6AE80]">
@@ -172,7 +172,7 @@ export function NightGuardScreen({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-1.5 text-xs font-medium text-[#D8CFC5] hover:bg-[#332922] transition-colors cursor-pointer"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-2 text-xs font-medium text-[#D8CFC5] hover:bg-[#332922] transition-colors cursor-pointer"
           >
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
             <span>הגדרות לילה</span>
@@ -249,7 +249,7 @@ export function NightGuardScreen({
                 פריקת ראש למחר (Parking Lot)
               </label>
               {parkingSaved && (
-                <span className="text-[11px] font-medium text-[#95C28A]">
+                <span className="text-xs font-medium text-[#95C28A]">
                   נשמר למגרסת ההסחות
                 </span>
               )}
@@ -304,7 +304,7 @@ export function NightGuardScreen({
               <button
                 type="button"
                 onClick={() => setSlipOpen(true)}
-                className="text-xs font-medium text-[#D6AE80] hover:underline cursor-pointer"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#D6AE80] hover:bg-[#2B3928] cursor-pointer"
               >
                 עדכן תיעוד
               </button>
@@ -331,7 +331,7 @@ export function NightGuardScreen({
               <button
                 type="button"
                 onClick={() => setSlipOpen(true)}
-                className="text-xs font-medium text-[#B8ABA0] hover:text-[#FAF6F0] underline underline-offset-4 cursor-pointer"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-xs font-medium text-[#B8ABA0] hover:text-[#FAF6F0] underline underline-offset-4 cursor-pointer"
               >
                 חרגתי הערב – תיעוד מהיר (זיהוי טריגרים)
               </button>
@@ -348,7 +348,7 @@ export function NightGuardScreen({
                 <button
                   type="button"
                   onClick={() => setSlipOpen(false)}
-                  className="text-xs text-[#8C7D70] hover:text-[#FAF6F0] cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs text-[#8C7D70] hover:text-[#FAF6F0] cursor-pointer"
                 >
                   ביטול
                 </button>
@@ -358,7 +358,7 @@ export function NightGuardScreen({
                 <button
                   type="button"
                   onClick={() => setSlipSeverity('minor_slip')}
-                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                     slipSeverity === 'minor_slip'
                       ? 'border-[#C49A6C] bg-[#3A2E25] text-[#FAF6F0]'
                       : 'border-[#3D3128] bg-[#28201A] text-[#A89B8E]'
@@ -369,7 +369,7 @@ export function NightGuardScreen({
                 <button
                   type="button"
                   onClick={() => setSlipSeverity('late_night')}
-                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                     slipSeverity === 'late_night'
                       ? 'border-[#C46652] bg-[#3B231E] text-[#FAF6F0]'
                       : 'border-[#3D3128] bg-[#28201A] text-[#A89B8E]'
@@ -389,7 +389,7 @@ export function NightGuardScreen({
                         key={trigger}
                         type="button"
                         onClick={() => setSlipTrigger(trigger)}
-                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
                           active
                             ? 'border-[#C49A6C] bg-[#C49A6C] text-[#1D1713] font-bold'
                             : 'border-[#3D3128] bg-[#28201A] text-[#D8CFC5] hover:bg-[#332922]'
@@ -441,7 +441,7 @@ export function NightGuardScreen({
                 <button
                   type="button"
                   onClick={() => void onCancelOverride()}
-                  className="text-xs font-medium text-[#E5C198] hover:underline cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#E5C198] hover:bg-[#3A2E25] cursor-pointer"
                 >
                   הפעל נעילה מחדש
                 </button>
@@ -451,7 +451,7 @@ export function NightGuardScreen({
                 <strong className="text-[#FAF6F0]">שחרור שומר לילה</strong> והזינו את הסיסמה (או הריצו בטרמינל):
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3D3128] bg-[#1D1713] px-3 py-1.5">
-                <code dir="ltr" className="text-[11px] text-[#E5C198] break-all">
+                <code dir="ltr" className="text-xs text-[#E5C198] break-all">
                   {macOverrideCommand}
                 </code>
                 <button
@@ -465,7 +465,7 @@ export function NightGuardScreen({
                       // Clipboard may be restricted
                     }
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#D6AE80] hover:text-[#FAF6F0] cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium text-[#D6AE80] hover:bg-[#28201A] hover:text-[#FAF6F0] cursor-pointer"
                 >
                   {overrideCmdCopied ? (
                     <Check className="h-3.5 w-3.5 text-[#95C28A]" aria-hidden="true" />
@@ -483,7 +483,7 @@ export function NightGuardScreen({
                   <button
                     type="button"
                     onClick={() => setOverrideFormOpen(true)}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#4D3D30] bg-[#1D1713] px-4 py-2.5 text-xs font-medium text-[#E5C198] hover:bg-[#332922] transition-colors cursor-pointer"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#4D3D30] bg-[#1D1713] px-4 py-2.5 text-xs font-medium text-[#E5C198] hover:bg-[#332922] transition-colors cursor-pointer"
                   >
                     <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>צריך את המחשב בדחיפות? נטרול עם סיסמת שותף</span>
@@ -525,7 +525,7 @@ export function NightGuardScreen({
                           setOverrideError(null);
                           setOverridePassword('');
                         }}
-                        className="text-xs text-[#8C7D70] hover:text-[#FAF6F0] cursor-pointer"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs text-[#8C7D70] hover:text-[#FAF6F0] cursor-pointer"
                       >
                         ביטול
                       </button>
@@ -535,7 +535,7 @@ export function NightGuardScreen({
                       <button
                         type="button"
                         onClick={() => setOverrideMode('one_hour')}
-                        className={`rounded-xl border px-3 py-2 text-xs font-medium leading-snug transition-colors cursor-pointer ${
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-medium leading-snug transition-colors cursor-pointer ${
                           overrideMode === 'one_hour'
                             ? 'border-[#C49A6C] bg-[#3A2E25] text-[#FAF6F0]'
                             : 'border-[#3D3128] bg-[#28201A] text-[#A89B8E]'
@@ -546,7 +546,7 @@ export function NightGuardScreen({
                       <button
                         type="button"
                         onClick={() => setOverrideMode('rest_of_night')}
-                        className={`rounded-xl border px-3 py-2 text-xs font-medium leading-snug transition-colors cursor-pointer ${
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-medium leading-snug transition-colors cursor-pointer ${
                           overrideMode === 'rest_of_night'
                             ? 'border-[#C49A6C] bg-[#3A2E25] text-[#FAF6F0]'
                             : 'border-[#3D3128] bg-[#28201A] text-[#A89B8E]'
@@ -610,7 +610,7 @@ export function NightGuardScreen({
           <button
             type="button"
             onClick={onCloseBack}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-[#A89B8E] hover:text-[#FAF6F0] hover:bg-[#28201A] transition-colors cursor-pointer"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-medium text-[#A89B8E] hover:text-[#FAF6F0] hover:bg-[#28201A] transition-colors cursor-pointer"
           >
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             <span>

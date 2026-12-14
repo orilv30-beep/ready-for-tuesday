@@ -38,7 +38,7 @@ export function WizardStepper({ currentStep, onStepSelect }: WizardStepperProps)
                 disabled={!canNavigate}
                 onClick={() => canNavigate && onStepSelect(item.step)}
                 className={[
-                  'w-full sm:w-auto flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-1.5 rounded-xl px-1.5 sm:px-2 py-1.5 text-[11px] sm:text-xs font-medium transition-colors text-center sm:text-start',
+                  'w-full sm:w-auto min-h-11 flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-1.5 rounded-xl px-1.5 sm:px-2 py-1.5 text-xs font-medium transition-colors text-center sm:text-start',
                   isCurrent
                     ? 'bg-[#F4EFE6] text-[#6B4423] font-bold border border-[#C49A6C]'
                     : isCompleted
@@ -48,7 +48,7 @@ export function WizardStepper({ currentStep, onStepSelect }: WizardStepperProps)
               >
                 <span
                   className={[
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums',
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
                     isCompleted
                       ? 'bg-[#4A6B42] text-white'
                       : isCurrent

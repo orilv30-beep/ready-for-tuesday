@@ -6,12 +6,14 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import type { AppTab, MidweekDayKey } from '../../types';
+import type { AppTab, MidweekDayKey, WeeklySchedule } from '../../types';
 import {
+  cloneWeeklySchedule,
   DEFAULT_SETTINGS,
   MIDWEEK_DAY_SHORT_LABELS,
 } from '../../lib/constants';
 import {
+  formatLastUpdatedHebrew,
   formatMinutesAsHoursHebrew,
   getCurrentWeekSundayIso,
   getDefaultMidweekDayKey,
@@ -23,7 +25,12 @@ import {
   detectMidweekDayPlans,
   recommendTasksForPocket,
 } from '../../lib/midweekEngine';
+import {
+  getMidweekDefaultPickupLabel,
+  validateWeeklySchedule,
+} from '../../lib/scheduleEngine';
 import { useSprint } from '../../store/SprintContext';
+import { WeeklyScheduleEditor } from '../settings/WeeklyScheduleEditor';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -55,6 +62,7 @@ export function MidweekView({
     resetAllData,
     syncGoogleCalendar,
     connectGoogleCalendar,
+    reconnectGoogleCalendar,
     scheduleTaskBlock,
     unscheduleTaskBlock,
     toggleTaskDone,
@@ -68,30 +76,22 @@ export function MidweekView({
   );
   const [hoursOpen, setHoursOpen] = useState(false);
 
-  const workStartDefault =
-    settings.midweek_work_start ?? DEFAULT_SETTINGS.midweek_work_start ?? '08:00';
-  const pickupDefault =
-    settings.midweek_pickup_time ?? DEFAULT_SETTINGS.midweek_pickup_time ?? '15:30';
-  const fridayDefault =
-    settings.midweek_friday_end ?? DEFAULT_SETTINGS.midweek_friday_end ?? '12:30';
   const minPocketDefault =
     settings.midweek_min_pocket_minutes ??
     DEFAULT_SETTINGS.midweek_min_pocket_minutes ??
     20;
 
-  const [workStartInput, setWorkStartInput] = useState(workStartDefault);
-  const [pickupInput, setPickupInput] = useState(pickupDefault);
-  const [fridayInput, setFridayInput] = useState(fridayDefault);
+  const [scheduleDraft, setScheduleDraft] = useState<WeeklySchedule>(() =>
+    cloneWeeklySchedule(settings.weekly_schedule),
+  );
   const [minPocketInput, setMinPocketInput] = useState(minPocketDefault);
   const [hoursError, setHoursError] = useState<string | null>(null);
   const [savingHours, setSavingHours] = useState(false);
 
   useEffect(() => {
-    setWorkStartInput(workStartDefault);
-    setPickupInput(pickupDefault);
-    setFridayInput(fridayDefault);
+    setScheduleDraft(cloneWeeklySchedule(settings.weekly_schedule));
     setMinPocketInput(minPocketDefault);
-  }, [workStartDefault, pickupDefault, fridayDefault, minPocketDefault]);
+  }, [settings.weekly_schedule, minPocketDefault]);
 
   const weekStartDate = activeSprint?.week_start_date ?? getCurrentWeekSundayIso();
 
@@ -144,6 +144,10 @@ export function MidweekView({
   }
 
   const handleCalendarAction = () => {
+    if (calendarSync.status === 'needs_reconnect') {
+      void reconnectGoogleCalendar();
+      return;
+    }
     if (calendarSync.status === 'synced') {
       const sundayStart = `${weekStartDate}T00:00:00`;
       const fridayEnd = `${getMidweekDayDateIso(weekStartDate, 'friday')}T23:59:59`;
@@ -157,22 +161,23 @@ export function MidweekView({
     void connectGoogleCalendar();
   };
 
+  const cachedUpdatedLabel =
+    (calendarSync.status === 'needs_reconnect' || calendarSync.is_using_cache) &&
+    calendarSync.last_synced_at
+      ? formatLastUpdatedHebrew(calendarSync.last_synced_at)
+      : '';
+
   const handleSaveHours = async () => {
-    if (workStartInput >= pickupInput) {
-      setHoursError('שעת סיום היום / איסוף חייבת להיות מאוחרת משעת תחילת היום.');
-      return;
-    }
-    if (workStartInput >= fridayInput) {
-      setHoursError('שעת סיום יום שישי חייבת להיות מאוחרת משעת תחילת היום.');
+    const scheduleError = validateWeeklySchedule(scheduleDraft);
+    if (scheduleError) {
+      setHoursError(scheduleError);
       return;
     }
     setHoursError(null);
     setSavingHours(true);
     try {
       await updateSettings({
-        midweek_work_start: workStartInput,
-        midweek_pickup_time: pickupInput,
-        midweek_friday_end: fridayInput,
+        weekly_schedule: scheduleDraft,
         midweek_min_pocket_minutes: Math.max(10, Math.min(90, minPocketInput)),
       });
       setHoursOpen(false);
@@ -180,6 +185,9 @@ export function MidweekView({
       setSavingHours(false);
     }
   };
+
+  const eveningProtectionLabel =
+    activeDayPlan?.window_end ?? getMidweekDefaultPickupLabel(settings);
 
   return (
     <section aria-label="שאר השבוע (שלישי–שישי)" className="space-y-4 text-start">
@@ -207,32 +215,49 @@ export function MidweekView({
             <p className="text-xs sm:text-sm text-[#5E5045] leading-relaxed">
               מזהה חלונות פנויים בעבודה ולפני האיסוף, שומר על הערבים פנויים ועוזר להגיע לראשון הבא רגוע.
             </p>
+            {cachedUpdatedLabel && (
+              <p className="text-xs font-medium text-[#8C6239]">
+                מוצגים אירועים שמורים • {cachedUpdatedLabel}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
-              variant="outline"
+              variant={calendarSync.status === 'needs_reconnect' ? 'primary' : 'outline'}
               size="sm"
               loading={calendarSync.status === 'syncing'}
               onClick={handleCalendarAction}
             >
-              {calendarSync.status === 'synced' ? (
+              {calendarSync.status === 'synced' ||
+              calendarSync.status === 'needs_reconnect' ? (
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               <span>
-                {calendarSync.status === 'synced' ? 'סנכרן יומן השבוע' : 'חבר יומן גוגל'}
+                {calendarSync.status === 'needs_reconnect'
+                  ? 'התחבר מחדש ליומן'
+                  : calendarSync.status === 'synced'
+                    ? 'סנכרן יומן השבוע'
+                    : 'חבר יומן גוגל'}
               </span>
             </Button>
 
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setHoursOpen((p) => !p)}
+              onClick={() => {
+                if (!hoursOpen) {
+                  setScheduleDraft(cloneWeeklySchedule(settings.weekly_schedule));
+                  setMinPocketInput(minPocketDefault);
+                  setHoursError(null);
+                }
+                setHoursOpen((p) => !p);
+              }}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>הגדרות שעות יום ואיסוף</span>
+              <span>עריכת לו&quot;ז שבועי לפי יום</span>
             </Button>
           </div>
         </div>
@@ -247,60 +272,13 @@ export function MidweekView({
                 {hoursError}
               </p>
             )}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 items-end">
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
-                  תחילת יום (ג׳–ו׳)
-                </span>
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={workStartInput}
-                  onChange={(e) => setWorkStartInput(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2.5 text-xs sm:text-sm tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
-                  שעת איסוף / סוף יום
-                </span>
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={pickupInput}
-                  onChange={(e) => setPickupInput(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2.5 text-xs sm:text-sm tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
-                  יום שישי עד
-                </span>
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={fridayInput}
-                  onChange={(e) => setFridayInput(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2.5 text-xs sm:text-sm tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
-                  חלון מינימלי (דק&apos;)
-                </span>
-                <select
-                  value={minPocketInput}
-                  onChange={(e) => setMinPocketInput(Number(e.target.value))}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs"
-                >
-                  <option value={15}>15 דק&apos;</option>
-                  <option value={20}>20 דק&apos;</option>
-                  <option value={30}>30 דק&apos;</option>
-                  <option value={45}>45 דק&apos;</option>
-                </select>
-              </label>
-            </div>
-            <div className="flex justify-end gap-2">
+            <WeeklyScheduleEditor
+              schedule={scheduleDraft}
+              onChange={setScheduleDraft}
+              minPocketMinutes={minPocketInput}
+              onMinPocketMinutesChange={setMinPocketInput}
+            />
+            <div className="flex justify-end gap-2 pt-1">
               <Button variant="ghost" size="sm" onClick={() => setHoursOpen(false)}>
                 סגור
               </Button>
@@ -310,7 +288,7 @@ export function MidweekView({
                 loading={savingHours}
                 onClick={() => void handleSaveHours()}
               >
-                שמור שעות יום
+                שמור לו&quot;ז שבועי
               </Button>
             </div>
           </div>
@@ -319,13 +297,13 @@ export function MidweekView({
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card variant="default" padding="sm">
-          <p className="text-[11px] font-medium text-[#8C7D70]">
+          <p className="text-xs font-medium text-[#8C7D70]">
             זמן פנוי ביום (ג׳–ו׳)
           </p>
           <p className="mt-1 text-base sm:text-lg font-bold text-[#2E241C]">
             {formatMinutesAsHoursHebrew(summary.total_free_minutes)}
           </p>
-          <p className="text-[11px] text-[#5E5045]">
+          <p className="text-xs text-[#5E5045]">
             <span dir="ltr" className="tabular-nums font-semibold">
               {summary.pockets_count}
             </span>{' '}
@@ -334,7 +312,7 @@ export function MidweekView({
         </Card>
 
         <Card variant="default" padding="sm">
-          <p className="text-[11px] font-medium text-[#8C7D70]">
+          <p className="text-xs font-medium text-[#8C7D70]">
             שובצו להקלה על שבוע הבא
           </p>
           <p className="mt-1 text-base sm:text-lg font-bold text-[#4A6B42]">
@@ -343,7 +321,7 @@ export function MidweekView({
             </span>{' '}
             משימות
           </p>
-          <p className="text-[11px] text-[#5E5045]">
+          <p className="text-xs text-[#5E5045]">
             <span dir="ltr" className="tabular-nums">
               {summary.scheduled_minutes}
             </span>{' '}
@@ -356,14 +334,14 @@ export function MidweekView({
         </Card>
 
         <Card variant="default" padding="sm">
-          <p className="text-[11px] font-medium text-[#8C7D70]">הגנת ערב</p>
+          <p className="text-xs font-medium text-[#8C7D70]">הגנת ערב</p>
           <p className="mt-1 text-base sm:text-lg font-bold text-[#6B4423]">
             אחרי{' '}
             <span dir="ltr" className="tabular-nums">
-              {pickupDefault}
+              {eveningProtectionLabel}
             </span>
           </p>
-          <p className="text-[11px] text-[#5E5045]">
+          <p className="text-xs text-[#5E5045]">
             שעות האיסוף והערב שמורות למשפחה
           </p>
         </Card>
@@ -384,7 +362,7 @@ export function MidweekView({
               aria-selected={isSelected}
               onClick={() => setSelectedDay(plan.day_key)}
               className={[
-                'min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl border px-2 sm:px-2.5 py-2 text-xs font-medium transition-all cursor-pointer',
+                'min-w-0 min-h-11 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl border px-2 sm:px-2.5 py-2 text-xs font-medium transition-all cursor-pointer',
                 isSelected
                   ? 'border-[#C49A6C] bg-[#FAF5EC] text-[#3E2412] font-bold shadow-xs'
                   : 'border-[#DFCDBA] bg-[#FFFDF9] text-[#5E5045] hover:bg-[#F3EBDC]',
@@ -393,7 +371,7 @@ export function MidweekView({
               <span>{MIDWEEK_DAY_SHORT_LABELS[plan.day_key]}</span>
               <span
                 className={[
-                  'rounded-full px-1.5 py-0.5 text-[10px] tabular-nums',
+                  'rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums',
                   plan.free_pockets.length > 0
                     ? isSelected
                       ? 'bg-[#6B4423] text-white'

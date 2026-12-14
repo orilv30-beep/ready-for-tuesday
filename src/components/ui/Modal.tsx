@@ -83,7 +83,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="סגור חלון"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>

@@ -20,7 +20,7 @@ export function MotzashWizardView({
   const {
     asyncState, settings, activeSprint, tasks, templates, externalEvents, calendarSync, isGoogleCalendarConfigured,
     actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
-    addManualExternalEvent, deleteManualExternalEvent, applyRecurringTemplatesToSprint,
+    reconnectGoogleCalendar, addManualExternalEvent, deleteManualExternalEvent, applyRecurringTemplatesToSprint,
     startOrUpdateMotzashSprint,
   } = useSprint();
 
@@ -164,6 +164,10 @@ export function MotzashWizardView({
           calendarSync={calendarSync} templates={templates} templatesLoaded={templatesLoaded}
           onSyncCalendar={async () => { await syncGoogleCalendar(`${weekStartDate}T00:00:00`, `${getSprintDayDateIso(weekStartDate, 'monday')}T23:59:59`); }}
           onConnectCalendar={async () => {
+            if (calendarSync.status === 'needs_reconnect') {
+              await reconnectGoogleCalendar();
+              return;
+            }
             if (!isGoogleCalendarConfigured && onOpenCalendarSettings) {
               onOpenCalendarSettings();
               return;

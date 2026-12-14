@@ -28,10 +28,12 @@ const GCAL_API_BASE = 'https://www.googleapis.com/calendar/v3';
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 export const GCAL_SCOPES =
   'https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
-const SYNC_META_STORAGE_KEY = 'ready_for_tuesday_gcal_meta_v1';
+export const SYNC_META_STORAGE_KEY = 'ready_for_tuesday_gcal_meta_v1';
 const TOKEN_SESSION_KEY = 'ready_for_tuesday_gcal_token_v1';
-const CLIENT_ID_STORAGE_KEY = 'ready_for_tuesday_gcal_client_id_v1';
+export const CLIENT_ID_STORAGE_KEY = 'ready_for_tuesday_gcal_client_id_v1';
 
+const MAX_CACHED_RANGES = 8;
+const SILENT_REFRESH_TIMEOUT_MS = 5_000;
 const GOOGLE_CLIENT_ID_REGEX = /^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/;
 
 export function isValidGoogleClientId(value: string): boolean {
@@ -44,6 +46,16 @@ export interface GoogleCalendarSummary {
   primary: boolean;
   backgroundColor?: string;
   accessRole?: string;
+}
+
+export interface CachedRangeEntry {
+  fetched_at: string;
+  events: CalendarEvent[];
+}
+
+export interface CachedEventsResult {
+  events: CalendarEvent[];
+  fetchedAt: string | null;
 }
 
 interface GisTokenResponse {
@@ -84,10 +96,12 @@ interface StoredToken {
 }
 
 interface SyncMetadata {
+  has_connected_before: boolean;
   last_synced_at: string | null;
   write_calendar_id: string | null;
   sync_tokens: Record<string, string>;
   cached_events_by_calendar: Record<string, CalendarEvent[]>;
+  cached_ranges: Record<string, CachedRangeEntry>;
 }
 
 interface GoogleCalendarListItem {
@@ -164,6 +178,10 @@ function loadCustomClientId(): string {
   }
 }
 
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 function getBrowserTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem';
@@ -180,13 +198,30 @@ function toRfc3339(dateTimeStr: string): string {
   return parsed.toISOString();
 }
 
-function loadSyncMetadata(): SyncMetadata {
-  const empty: SyncMetadata = {
+function buildRangeCacheKey(
+  rangeStartIso: string,
+  rangeEndIso: string,
+  calendarIds: string[],
+): string {
+  const startDay = rangeStartIso.slice(0, 10);
+  const endDay = rangeEndIso.slice(0, 10);
+  const sortedIds = Array.from(new Set(calendarIds)).sort().join(',');
+  return `${startDay}..${endDay}|${sortedIds}`;
+}
+
+function createEmptySyncMetadata(): SyncMetadata {
+  return {
+    has_connected_before: false,
     last_synced_at: null,
     write_calendar_id: null,
     sync_tokens: {},
     cached_events_by_calendar: {},
+    cached_ranges: {},
   };
+}
+
+function loadSyncMetadata(): SyncMetadata {
+  const empty = createEmptySyncMetadata();
   if (typeof window === 'undefined' || !window.localStorage) {
     return empty;
   }
@@ -196,11 +231,43 @@ function loadSyncMetadata(): SyncMetadata {
       return empty;
     }
     const parsed = JSON.parse(raw) as Partial<SyncMetadata>;
+    const lastSyncedAt =
+      typeof parsed.last_synced_at === 'string' ? parsed.last_synced_at : null;
+    const cachedEvents =
+      parsed.cached_events_by_calendar &&
+      typeof parsed.cached_events_by_calendar === 'object'
+        ? parsed.cached_events_by_calendar
+        : {};
+    const cachedRanges: Record<string, CachedRangeEntry> = {};
+    if (parsed.cached_ranges && typeof parsed.cached_ranges === 'object') {
+      for (const [key, entry] of Object.entries(parsed.cached_ranges)) {
+        if (
+          entry &&
+          typeof entry === 'object' &&
+          typeof entry.fetched_at === 'string' &&
+          Array.isArray(entry.events)
+        ) {
+          cachedRanges[key] = {
+            fetched_at: entry.fetched_at,
+            events: entry.events,
+          };
+        }
+      }
+    }
+    const hasConnectedBefore =
+      typeof parsed.has_connected_before === 'boolean'
+        ? parsed.has_connected_before
+        : Boolean(
+            lastSyncedAt ||
+              Object.keys(cachedRanges).length > 0 ||
+              Object.values(cachedEvents).some(
+                (list) => Array.isArray(list) && list.length > 0,
+              ),
+          );
+
     return {
-      last_synced_at:
-        typeof parsed.last_synced_at === 'string'
-          ? parsed.last_synced_at
-          : null,
+      has_connected_before: hasConnectedBefore,
+      last_synced_at: lastSyncedAt,
       write_calendar_id:
         typeof parsed.write_calendar_id === 'string'
           ? parsed.write_calendar_id
@@ -209,11 +276,8 @@ function loadSyncMetadata(): SyncMetadata {
         parsed.sync_tokens && typeof parsed.sync_tokens === 'object'
           ? parsed.sync_tokens
           : {},
-      cached_events_by_calendar:
-        parsed.cached_events_by_calendar &&
-        typeof parsed.cached_events_by_calendar === 'object'
-          ? parsed.cached_events_by_calendar
-          : {},
+      cached_events_by_calendar: cachedEvents,
+      cached_ranges: cachedRanges,
     };
   } catch {
     return empty;
@@ -273,16 +337,61 @@ function persistStoredToken(token: StoredToken | null): void {
   }
 }
 
+function pruneCachedRanges(
+  ranges: Record<string, CachedRangeEntry>,
+): Record<string, CachedRangeEntry> {
+  const entries = Object.entries(ranges);
+  if (entries.length <= MAX_CACHED_RANGES) {
+    return ranges;
+  }
+  entries.sort((a, b) => b[1].fetched_at.localeCompare(a[1].fetched_at));
+  return Object.fromEntries(entries.slice(0, MAX_CACHED_RANGES));
+}
+
 export class GoogleCalendarService implements CalendarProvider {
   private token: StoredToken | null = loadStoredToken();
   private meta: SyncMetadata = loadSyncMetadata();
   private gisLoadPromise: Promise<void> | null = null;
-  private syncState: CalendarSyncState = {
-    status: this.token ? 'synced' : 'disconnected',
-    last_synced_at: this.meta.last_synced_at,
-    sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
-    error_message: null,
-  };
+  private silentRefreshPromise: Promise<boolean> | null = null;
+  private syncState: CalendarSyncState;
+
+  constructor() {
+    this.syncState = this.computeInitialSyncState();
+  }
+
+  private computeInitialSyncState(): CalendarSyncState {
+    if (this.token && this.token.expiresAtMs > Date.now() + 10_000) {
+      return {
+        status: 'synced',
+        last_synced_at: this.meta.last_synced_at,
+        sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+        error_message: null,
+        is_using_cache: false,
+      };
+    }
+    if (this.wasPreviouslyConnected() && this.isConfigured()) {
+      return {
+        status: 'needs_reconnect',
+        last_synced_at: this.meta.last_synced_at,
+        sync_token: null,
+        error_message: null,
+        is_using_cache: this.hasCachedEvents(),
+      };
+    }
+    return {
+      status: 'disconnected',
+      last_synced_at: this.meta.last_synced_at,
+      sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+      error_message: null,
+      is_using_cache: false,
+    };
+  }
+
+  reloadFromStorage(): void {
+    this.token = loadStoredToken();
+    this.meta = loadSyncMetadata();
+    this.syncState = this.computeInitialSyncState();
+  }
 
   getClientId(): string {
     return loadCustomClientId() || getEnvGoogleClientId();
@@ -327,13 +436,121 @@ export class GoogleCalendarService implements CalendarProvider {
     }
     this.syncState = {
       ...this.syncState,
-      status: this.isConnected() ? 'synced' : 'disconnected',
+      status: this.isConnected()
+        ? 'synced'
+        : this.wasPreviouslyConnected()
+          ? 'needs_reconnect'
+          : 'disconnected',
       error_message: null,
     };
   }
 
   isConfigured(): boolean {
     return this.getClientId().length > 0;
+  }
+
+  wasPreviouslyConnected(): boolean {
+    return Boolean(this.meta.has_connected_before || this.meta.last_synced_at);
+  }
+
+  hasCachedEvents(): boolean {
+    if (Object.values(this.meta.cached_ranges).some((r) => r.events.length > 0)) {
+      return true;
+    }
+    return Object.values(this.meta.cached_events_by_calendar).some(
+      (list) => Array.isArray(list) && list.length > 0,
+    );
+  }
+
+  getCachedEvents(
+    rangeStartIso?: string,
+    rangeEndIso?: string,
+    calendarIds?: string[],
+  ): CachedEventsResult {
+    const targetIds = this.resolveReadCalendarIds(calendarIds);
+
+    if (rangeStartIso && rangeEndIso) {
+      const rangeKey = buildRangeCacheKey(rangeStartIso, rangeEndIso, targetIds);
+      const exact = this.meta.cached_ranges[rangeKey];
+      if (exact) {
+        return {
+          events: [...exact.events],
+          fetchedAt: exact.fetched_at,
+        };
+      }
+
+      const rangeStartMs = new Date(rangeStartIso).getTime();
+      const rangeEndMs = new Date(rangeEndIso).getTime();
+      const seen = new Set<string>();
+      const collected: CalendarEvent[] = [];
+
+      const calendarPool =
+        calendarIds && calendarIds.length > 0
+          ? targetIds
+          : Object.keys(this.meta.cached_events_by_calendar);
+
+      for (const calId of calendarPool) {
+        const calEvents = this.meta.cached_events_by_calendar[calId] ?? [];
+        for (const ev of calEvents) {
+          if (seen.has(ev.id)) continue;
+          const evStart = new Date(ev.start).getTime();
+          const evEnd = new Date(ev.end).getTime();
+          if (
+            !Number.isNaN(rangeStartMs) &&
+            !Number.isNaN(rangeEndMs) &&
+            (evEnd <= rangeStartMs || evStart >= rangeEndMs)
+          ) {
+            continue;
+          }
+          seen.add(ev.id);
+          collected.push(ev);
+        }
+      }
+
+      return {
+        events: collected,
+        fetchedAt: this.meta.last_synced_at,
+      };
+    }
+
+    const seen = new Set<string>();
+    const allEvents: CalendarEvent[] = [];
+    for (const calEvents of Object.values(this.meta.cached_events_by_calendar)) {
+      if (!Array.isArray(calEvents)) continue;
+      for (const ev of calEvents) {
+        if (seen.has(ev.id)) continue;
+        seen.add(ev.id);
+        allEvents.push(ev);
+      }
+    }
+    if (allEvents.length === 0) {
+      const latestRange = Object.values(this.meta.cached_ranges).sort((a, b) =>
+        b.fetched_at.localeCompare(a.fetched_at),
+      )[0];
+      if (latestRange) {
+        return {
+          events: [...latestRange.events],
+          fetchedAt: latestRange.fetched_at,
+        };
+      }
+    }
+
+    return {
+      events: allEvents,
+      fetchedAt: this.meta.last_synced_at,
+    };
+  }
+
+  preloadGisScript(): void {
+    if (!this.isConfigured() || isBrowserOffline()) {
+      return;
+    }
+    if (typeof window === 'undefined' || window.google?.accounts?.oauth2) {
+      return;
+    }
+    void this.loadGisScript().catch(() => {
+      // Non-fatal background preload failure
+    });
   }
 
   isConnected(): boolean {
@@ -345,7 +562,8 @@ export class GoogleCalendarService implements CalendarProvider {
       persistStoredToken(null);
       this.syncState = {
         ...this.syncState,
-        status: 'disconnected',
+        status: this.wasPreviouslyConnected() ? 'needs_reconnect' : 'disconnected',
+        is_using_cache: this.hasCachedEvents(),
       };
       return false;
     }
@@ -356,7 +574,8 @@ export class GoogleCalendarService implements CalendarProvider {
     if (!this.isConnected() && this.syncState.status === 'synced') {
       return {
         ...this.syncState,
-        status: 'disconnected',
+        status: this.wasPreviouslyConnected() ? 'needs_reconnect' : 'disconnected',
+        is_using_cache: this.hasCachedEvents(),
       };
     }
     return { ...this.syncState };
@@ -366,7 +585,131 @@ export class GoogleCalendarService implements CalendarProvider {
     return this.meta.write_calendar_id;
   }
 
-  async connect(): Promise<CalendarSyncState> {
+  /**
+   * Attempts a silent OAuth token refresh (`prompt: ''`) without user interaction.
+   * Returns `true` if a fresh token was obtained, otherwise sets `needs_reconnect`
+   * (when previously connected) and returns `false` without throwing.
+   */
+  async trySilentRefresh(
+    timeoutMs: number = SILENT_REFRESH_TIMEOUT_MS,
+  ): Promise<boolean> {
+    if (this.isConnected()) {
+      return true;
+    }
+    const clientId = this.getClientId();
+    if (!clientId || isBrowserOffline()) {
+      if (this.wasPreviouslyConnected()) {
+        this.markNeedsReconnect();
+      }
+      return false;
+    }
+
+    if (this.silentRefreshPromise) {
+      return this.silentRefreshPromise;
+    }
+
+    this.silentRefreshPromise = (async (): Promise<boolean> => {
+      try {
+        if (!window.google?.accounts?.oauth2) {
+          await this.loadGisScript();
+        }
+        const oauth2 = window.google?.accounts?.oauth2;
+        if (!oauth2) {
+          if (this.wasPreviouslyConnected()) {
+            this.markNeedsReconnect();
+          }
+          return false;
+        }
+
+        const result = await new Promise<{
+          accessToken: string;
+          expiresIn: number;
+        } | null>((resolve) => {
+          let settled = false;
+          const finish = (
+            val: { accessToken: string; expiresIn: number } | null,
+          ) => {
+            if (settled) return;
+            settled = true;
+            if (timerId !== null) {
+              clearTimeout(timerId);
+            }
+            resolve(val);
+          };
+
+          const timerId =
+            timeoutMs > 0
+              ? setTimeout(() => finish(null), timeoutMs)
+              : null;
+
+          try {
+            const tokenClient = oauth2.initTokenClient({
+              client_id: clientId,
+              scope: GCAL_SCOPES,
+              callback: (response) => {
+                if (response.error || !response.access_token) {
+                  finish(null);
+                  return;
+                }
+                finish({
+                  accessToken: response.access_token,
+                  expiresIn: response.expires_in ?? 3600,
+                });
+              },
+              error_callback: () => {
+                finish(null);
+              },
+            });
+            tokenClient.requestAccessToken({ prompt: '' });
+          } catch {
+            finish(null);
+          }
+        });
+
+        if (!result) {
+          this.token = null;
+          persistStoredToken(null);
+          if (this.wasPreviouslyConnected()) {
+            this.markNeedsReconnect();
+          }
+          return false;
+        }
+
+        this.token = {
+          accessToken: result.accessToken,
+          expiresAtMs: Date.now() + result.expiresIn * 1000,
+        };
+        persistStoredToken(this.token);
+        this.meta.has_connected_before = true;
+        saveSyncMetadata(this.meta);
+
+        this.syncState = {
+          status: 'synced',
+          last_synced_at: this.meta.last_synced_at,
+          sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
+          error_message: null,
+          is_using_cache: false,
+        };
+        return true;
+      } catch {
+        if (this.wasPreviouslyConnected()) {
+          this.markNeedsReconnect();
+        }
+        return false;
+      } finally {
+        this.silentRefreshPromise = null;
+      }
+    })();
+
+    return this.silentRefreshPromise;
+  }
+
+  /**
+   * Interactive connect / reconnect. When GIS is already loaded (preloaded on init),
+   * `requestAccessToken` runs synchronously inside the user's click gesture so popups
+   * are never blocked.
+   */
+  async connect(options?: { prompt?: '' | 'consent' }): Promise<CalendarSyncState> {
     const clientId = this.getClientId();
     if (!clientId) {
       this.syncState = {
@@ -375,9 +718,16 @@ export class GoogleCalendarService implements CalendarProvider {
         sync_token: null,
         error_message:
           'חיבור Google Calendar טרם הוגדר. יש להזין מזהה לקוח (Client ID) במסך ההגדרות.',
+        is_using_cache: false,
       };
       throw new Error(
         'חיבור Google Calendar טרם הוגדר. יש להזין מזהה לקוח (Client ID) במסך ההגדרות.',
+      );
+    }
+
+    if (isBrowserOffline()) {
+      throw new Error(
+        'אין חיבור לרשת כרגע. ניתן להתחבר ליומן כשהחיבור לאינטרנט יחזור.',
       );
     }
 
@@ -388,6 +738,13 @@ export class GoogleCalendarService implements CalendarProvider {
     if (!oauth2) {
       throw new Error('לא ניתן היה לטעון את רכיב ההזדהות של Google.');
     }
+
+    const promptValue =
+      options?.prompt !== undefined
+        ? options.prompt
+        : this.wasPreviouslyConnected()
+          ? ''
+          : 'consent';
 
     const accessToken = await new Promise<{
       accessToken: string;
@@ -414,10 +771,7 @@ export class GoogleCalendarService implements CalendarProvider {
         callback: (response) => {
           if (response.error || !response.access_token) {
             settleReject(
-              new Error(
-                response.error_description ||
-                  'ההתחברות ל-Google Calendar בוטלה או נדחתה.',
-              ),
+              new Error('ההתחברות ל-Google Calendar בוטלה או נדחתה.'),
             );
             return;
           }
@@ -448,9 +802,7 @@ export class GoogleCalendarService implements CalendarProvider {
           );
         },
       });
-      tokenClient.requestAccessToken({
-        prompt: this.meta.last_synced_at ? '' : 'consent',
-      });
+      tokenClient.requestAccessToken({ prompt: promptValue });
     });
 
     this.token = {
@@ -458,14 +810,21 @@ export class GoogleCalendarService implements CalendarProvider {
       expiresAtMs: Date.now() + accessToken.expiresIn * 1000,
     };
     persistStoredToken(this.token);
+    this.meta.has_connected_before = true;
+    saveSyncMetadata(this.meta);
 
     this.syncState = {
       status: 'synced',
       last_synced_at: this.meta.last_synced_at,
       sync_token: Object.values(this.meta.sync_tokens)[0] ?? null,
       error_message: null,
+      is_using_cache: false,
     };
     return this.getSyncState();
+  }
+
+  reconnect(): Promise<CalendarSyncState> {
+    return this.connect({ prompt: '' });
   }
 
   disconnect(): void {
@@ -479,18 +838,14 @@ export class GoogleCalendarService implements CalendarProvider {
     }
     this.token = null;
     persistStoredToken(null);
-    this.meta = {
-      last_synced_at: null,
-      write_calendar_id: null,
-      sync_tokens: {},
-      cached_events_by_calendar: {},
-    };
+    this.meta = createEmptySyncMetadata();
     saveSyncMetadata(this.meta);
     this.syncState = {
       status: 'disconnected',
       last_synced_at: null,
       sync_token: null,
       error_message: null,
+      is_using_cache: false,
     };
   }
 
@@ -561,14 +916,55 @@ export class GoogleCalendarService implements CalendarProvider {
     rangeEndIso: string,
     calendarIds: string[] = ['primary'],
   ): Promise<CalendarEvent[]> {
+    const targetCalendarIds = this.resolveReadCalendarIds(calendarIds);
+
+    // Offline: never crash, return cached events gracefully
+    if (isBrowserOffline()) {
+      const cached = this.getCachedEvents(
+        rangeStartIso,
+        rangeEndIso,
+        targetCalendarIds,
+      );
+      if (this.wasPreviouslyConnected() || cached.events.length > 0) {
+        this.syncState = {
+          status: this.isConnected() ? 'synced' : 'needs_reconnect',
+          last_synced_at: cached.fetchedAt ?? this.meta.last_synced_at,
+          sync_token: null,
+          error_message: null,
+          is_using_cache: true,
+        };
+      }
+      return cached.events;
+    }
+
     if (!this.isConnected()) {
-      this.syncState = {
-        status: 'disconnected',
-        last_synced_at: this.meta.last_synced_at,
-        sync_token: null,
-        error_message: null,
-      };
-      return [];
+      if (this.wasPreviouslyConnected() && this.isConfigured()) {
+        const refreshed = await this.trySilentRefresh();
+        if (!refreshed) {
+          const cached = this.getCachedEvents(
+            rangeStartIso,
+            rangeEndIso,
+            targetCalendarIds,
+          );
+          this.syncState = {
+            status: 'needs_reconnect',
+            last_synced_at: cached.fetchedAt ?? this.meta.last_synced_at,
+            sync_token: null,
+            error_message: null,
+            is_using_cache: true,
+          };
+          return cached.events;
+        }
+      } else {
+        this.syncState = {
+          status: 'disconnected',
+          last_synced_at: this.meta.last_synced_at,
+          sync_token: null,
+          error_message: null,
+          is_using_cache: false,
+        };
+        return [];
+      }
     }
 
     this.syncState = {
@@ -578,15 +974,6 @@ export class GoogleCalendarService implements CalendarProvider {
     };
 
     try {
-      const targetCalendarIds = (
-        calendarIds.length > 0 ? calendarIds : ['primary']
-      ).filter(
-        (id) =>
-          !this.meta.write_calendar_id ||
-          this.meta.write_calendar_id === 'primary' ||
-          id !== this.meta.write_calendar_id,
-      );
-
       const rangeStartMs = new Date(rangeStartIso).getTime();
       const rangeEndMs = new Date(rangeEndIso).getTime();
       const allEvents: CalendarEvent[] = [];
@@ -612,7 +999,18 @@ export class GoogleCalendarService implements CalendarProvider {
       }
 
       const nowIso = new Date().toISOString();
+      const rangeKey = buildRangeCacheKey(
+        rangeStartIso,
+        rangeEndIso,
+        targetCalendarIds,
+      );
+      this.meta.has_connected_before = true;
       this.meta.last_synced_at = nowIso;
+      this.meta.cached_ranges[rangeKey] = {
+        fetched_at: nowIso,
+        events: allEvents,
+      };
+      this.meta.cached_ranges = pruneCachedRanges(this.meta.cached_ranges);
       saveSyncMetadata(this.meta);
 
       this.syncState = {
@@ -620,21 +1018,65 @@ export class GoogleCalendarService implements CalendarProvider {
         last_synced_at: nowIso,
         sync_token: null,
         error_message: null,
+        is_using_cache: false,
       };
 
       return allEvents;
     } catch (error) {
-      const message =
-        error instanceof Error
+      const cached = this.getCachedEvents(
+        rangeStartIso,
+        rangeEndIso,
+        targetCalendarIds,
+      );
+
+      // Token expired / 401 after silent refresh attempt -> needs_reconnect + cached events
+      if (
+        error instanceof GoogleApiError &&
+        error.status === 401
+      ) {
+        this.syncState = {
+          status: 'needs_reconnect',
+          last_synced_at: cached.fetchedAt ?? this.meta.last_synced_at,
+          sync_token: null,
+          error_message: null,
+          is_using_cache: true,
+        };
+        return cached.events;
+      }
+
+      // Network / offline error -> never crash, keep showing cached events
+      if (error instanceof GoogleApiError && error.status === 0) {
+        this.syncState = {
+          status: this.isConnected()
+            ? 'synced'
+            : this.wasPreviouslyConnected()
+              ? 'needs_reconnect'
+              : 'error',
+          last_synced_at: cached.fetchedAt ?? this.meta.last_synced_at,
+          sync_token: null,
+          error_message: null,
+          is_using_cache: true,
+        };
+        return cached.events;
+      }
+
+      // Any other error -> preserve cached events and report safe Hebrew error
+      const safeMessage =
+        error instanceof GoogleApiError
           ? error.message
-          : 'הסנכרון מול Google Calendar נכשל.';
+          : 'הסנכרון מול Google Calendar לא זמין כרגע.';
       this.syncState = {
-        status: this.isConnected() ? 'error' : 'disconnected',
-        last_synced_at: this.meta.last_synced_at,
+        status: this.isConnected()
+          ? 'error'
+          : this.wasPreviouslyConnected()
+            ? 'needs_reconnect'
+            : 'disconnected',
+        last_synced_at: cached.fetchedAt ?? this.meta.last_synced_at,
         sync_token: null,
-        error_message: message,
+        error_message: safeMessage,
+        is_using_cache: cached.events.length > 0 || Boolean(this.meta.last_synced_at),
       };
-      throw error;
+      return cached.events;
     }
   }
 
@@ -643,7 +1085,12 @@ export class GoogleCalendarService implements CalendarProvider {
     writeCalendarId: string | null = null,
   ): Promise<string> {
     if (!this.isConnected()) {
-      throw new Error('יש להתחבר ל-Google Calendar לפני סנכרון בלוק עבודה.');
+      const refreshed = this.wasPreviouslyConnected()
+        ? await this.trySilentRefresh()
+        : false;
+      if (!refreshed) {
+        throw new Error('החיבור ליומן פג, לחץ להתחבר מחדש.');
+      }
     }
     if (!task.scheduled_start || !task.scheduled_end) {
       throw new Error('למשימה אין שעות התחלה וסיום מתוזמנות לסנכרון.');
@@ -734,7 +1181,12 @@ export class GoogleCalendarService implements CalendarProvider {
     writeCalendarId: string | null = null,
   ): Promise<string> {
     if (!this.isConnected()) {
-      throw new Error('יש להתחבר ל-Google Calendar לפני יצירת תזכורת לילה.');
+      const refreshed = this.wasPreviouslyConnected()
+        ? await this.trySilentRefresh()
+        : false;
+      if (!refreshed) {
+        throw new Error('יש להתחבר ל-Google Calendar לפני יצירת תזכורת לילה.');
+      }
     }
     if (config.active_days.length === 0) {
       throw new Error('יש לבחור לפחות יום אחד בשבוע לתזכורת שומר הלילה.');
@@ -836,6 +1288,27 @@ export class GoogleCalendarService implements CalendarProvider {
     await this.deleteSprintBlock(googleEventId, writeCalendarId);
   }
 
+  private markNeedsReconnect(): void {
+    this.syncState = {
+      status: 'needs_reconnect',
+      last_synced_at: this.meta.last_synced_at,
+      sync_token: null,
+      error_message: null,
+      is_using_cache: this.hasCachedEvents() || Boolean(this.meta.last_synced_at),
+    };
+  }
+
+  private resolveReadCalendarIds(calendarIds?: string[]): string[] {
+    const base =
+      calendarIds && calendarIds.length > 0 ? calendarIds : ['primary'];
+    return base.filter(
+      (id) =>
+        !this.meta.write_calendar_id ||
+        this.meta.write_calendar_id === 'primary' ||
+        id !== this.meta.write_calendar_id,
+    );
+  }
+
   private async fetchCalendarEventsInRange(
     calendarId: string,
     rangeStartIso: string,
@@ -925,8 +1398,17 @@ export class GoogleCalendarService implements CalendarProvider {
   private async fetchWithAuth<T>(
     url: string,
     init: RequestInit = {},
+    allowSilentRetry = true,
   ): Promise<T> {
     if (!this.isConnected() || !this.token) {
+      if (allowSilentRetry && this.wasPreviouslyConnected() && this.isConfigured()) {
+        const refreshed = await this.trySilentRefresh();
+        if (refreshed && this.token) {
+          return this.fetchWithAuth<T>(url, init, false);
+        }
+        this.markNeedsReconnect();
+        throw new GoogleApiError(401, 'החיבור ליומן פג, לחץ להתחבר מחדש.');
+      }
       throw new GoogleApiError(401, 'אין חיבור פעיל ל-Google Calendar.');
     }
 
@@ -940,16 +1422,23 @@ export class GoogleCalendarService implements CalendarProvider {
     try {
       response = await fetch(url, { ...init, headers });
     } catch {
-      throw new Error('שגיאת רשת בתקשורת מול Google Calendar.');
+      throw new GoogleApiError(
+        0,
+        'אין חיבור לרשת כרגע — מוצגים האירועים השמורים מהיומן.',
+      );
     }
 
     if (response.status === 401) {
       this.token = null;
       persistStoredToken(null);
-      throw new GoogleApiError(
-        401,
-        'תוקף ההרשאה מול Google Calendar פג. יש להתחבר מחדש.',
-      );
+      if (allowSilentRetry && this.isConfigured()) {
+        const refreshed = await this.trySilentRefresh();
+        if (refreshed && this.token) {
+          return this.fetchWithAuth<T>(url, init, false);
+        }
+      }
+      this.markNeedsReconnect();
+      throw new GoogleApiError(401, 'החיבור ליומן פג, לחץ להתחבר מחדש.');
     }
 
     if (!response.ok) {
@@ -985,9 +1474,7 @@ export class GoogleCalendarService implements CalendarProvider {
       }
       throw new GoogleApiError(
         response.status,
-        rawMessage
-          ? `שגיאת Google Calendar (${response.status}): ${rawMessage}`
-          : `שגיאת Google Calendar (${response.status}).`,
+        'לא ניתן להשלים את הסנכרון מול Google Calendar כרגע. נסה שוב מאוחר יותר.',
       );
     }
 

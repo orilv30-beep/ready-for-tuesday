@@ -20,6 +20,10 @@ import {
   minutesToTimeString,
   parseTimeToMinutes,
 } from './dateUtils';
+import {
+  buildScheduleBusyEventsForDate,
+  getDaySchedule,
+} from './scheduleEngine';
 
 interface MinuteInterval {
   start: number;
@@ -68,7 +72,7 @@ function getPeriodLabel(
   gapEndMin: number,
   windowEndMin: number,
 ): MidweekPocket['period_label'] {
-  if (dayKey === 'friday') {
+  if (dayKey === 'friday' && gapStartMin < 12 * 60) {
     return 'שישי בבוקר';
   }
   if (gapStartMin < 11 * 60) {
@@ -92,14 +96,8 @@ export function detectMidweekDayPlans(params: {
     settings.midweek_work_start?.trim() ||
     DEFAULT_SETTINGS.midweek_work_start ||
     '08:00';
-  const pickupTime =
-    settings.midweek_pickup_time?.trim() ||
-    DEFAULT_SETTINGS.midweek_pickup_time ||
-    '15:30';
-  const fridayEnd =
-    settings.midweek_friday_end?.trim() ||
-    DEFAULT_SETTINGS.midweek_friday_end ||
-    '12:30';
+  const fallbackEnd =
+    settings.afternoon_end?.trim() || DEFAULT_SETTINGS.afternoon_end || '19:00';
   const minPocketMinutes = Math.max(
     10,
     settings.midweek_min_pocket_minutes ??
@@ -109,14 +107,21 @@ export function detectMidweekDayPlans(params: {
 
   return MIDWEEK_DAY_ORDER.map((dayKey) => {
     const dateIso = getMidweekDayDateIso(weekStartDate, dayKey);
+    const daySchedule = getDaySchedule(settings, dayKey);
     const windowStart = workStart;
-    const windowEnd = dayKey === 'friday' ? fridayEnd : pickupTime;
+    const windowEnd = daySchedule.pickup.enabled
+      ? daySchedule.pickup.time
+      : fallbackEnd;
     const winStartMin = parseTimeToMinutes(windowStart);
     const winEndMin = parseTimeToMinutes(windowEnd);
 
-    const busyEvents = externalEvents
-      .filter((ev) => getEventLocalDateIso(ev.start) === dateIso)
-      .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+    const scheduleBusyEvents = buildScheduleBusyEventsForDate(dateIso, settings);
+    const externalDayEvents = externalEvents.filter(
+      (ev) => getEventLocalDateIso(ev.start) === dateIso,
+    );
+    const busyEvents = [...scheduleBusyEvents, ...externalDayEvents].sort(
+      (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime(),
+    );
 
     const scheduledTasks = tasks
       .filter(

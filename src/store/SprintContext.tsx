@@ -29,12 +29,17 @@ import type {
   UserSettings,
   WeeklySprint,
 } from '../types';
+import {
+  applyBackupExtrasToStorage,
+  type BackupPayload,
+} from '../lib/backupService';
 import { calculateSprintCapacity } from '../lib/capacityEngine';
 import {
   addMinutesToIso,
   combineDateAndTimeIso,
   formatTime24h,
   getCurrentWeekSundayIso,
+  getEventLocalDateIso,
   getMidweekDayDateIso,
   getUpcomingSundayIso,
   intervalsOverlap,
@@ -51,9 +56,12 @@ import {
   verifyNightGuardPassword,
 } from '../lib/nightGuardCrypto';
 import { computeOverrideUntilIso } from '../lib/nightGuardEngine';
+import { buildScheduleBusyEventsForDate } from '../lib/scheduleEngine';
 import {
   createEmptySnapshot,
   createExampleSprintSnapshot,
+  hasSampleData as snapshotHasSampleData,
+  removeSampleDataFromSnapshot,
 } from '../lib/seedData';
 import {
   closeSprintAndRollover,
@@ -65,7 +73,7 @@ import {
   type GoogleCalendarSummary,
 } from '../services/googleCalendarService';
 import { LocalStorageRepository } from '../services/localStorageRepository';
-import { getActiveStorageMode, resolveRepository } from '../services/repository';
+import { resolveRepository } from '../services/repository';
 
 export interface MotzashSprintPayload {
   weekStartDate: string;
@@ -93,7 +101,6 @@ export interface SprintContextValue {
   googleClientId: string;
   googleClientIdSource: 'custom' | 'env' | 'none';
   userCalendars: GoogleCalendarSummary[];
-  storageMode: 'local' | 'supabase';
   progress: SprintProgress;
   sprintCapacity: CapacitySummary;
   activeTask: Task | null;
@@ -161,6 +168,7 @@ export interface SprintContextValue {
     rangeEndIso?: string,
   ) => Promise<void>;
   connectGoogleCalendar: () => Promise<void>;
+  reconnectGoogleCalendar: () => Promise<void>;
   disconnectGoogleCalendar: () => void;
   addManualExternalEvent: (input: {
     title: string;
@@ -183,6 +191,9 @@ export interface SprintContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   cancelNightGuardOverride: () => Promise<void>;
   loadExampleSprint: () => Promise<void>;
+  hasSampleData: boolean;
+  clearSampleData: () => Promise<void>;
+  importBackup: (payload: BackupPayload) => Promise<void>;
   resetAllData: () => Promise<void>;
 }
 
@@ -200,7 +211,6 @@ function createId(): string {
 
 export function SprintProvider({ children }: { children: ReactNode }) {
   const repoRef = useRef<DataRepository>(new LocalStorageRepository());
-  const [storageMode, setStorageMode] = useState<'local' | 'supabase'>('local');
   const [asyncState, setAsyncState] = useState<AsyncState<AppSnapshot>>({
     status: 'loading',
     data: createEmptySnapshot(),
@@ -257,15 +267,46 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setAsyncState((prev) => ({ ...prev, status: 'loading', error: null }));
     try {
-      const repo = await resolveRepository();
+      const repo = resolveRepository();
       repoRef.current = repo;
-      setStorageMode(getActiveStorageMode());
       const loaded = await repo.loadSnapshot();
-      snapshotRef.current = loaded;
-      setAsyncState({ status: 'success', data: loaded, error: null });
+
+      googleCalendarService.reloadFromStorage();
+      googleCalendarService.preloadGisScript();
+
+      // If Google Calendar was previously connected, ensure cached events are available immediately
+      let hydrated = loaded;
+      if (googleCalendarService.wasPreviouslyConnected()) {
+        const hasGoogleInSnapshot = loaded.externalEvents.some(
+          (ev) => ev.calendar_id !== 'manual',
+        );
+        if (!hasGoogleInSnapshot) {
+          const cached = googleCalendarService.getCachedEvents();
+          if (cached.events.length > 0) {
+            const manualEvents = loaded.externalEvents.filter(
+              (ev) => ev.calendar_id === 'manual',
+            );
+            hydrated = {
+              ...loaded,
+              externalEvents: [...manualEvents, ...cached.events],
+            };
+          }
+        }
+      }
+
+      snapshotRef.current = hydrated;
+      setAsyncState({ status: 'success', data: hydrated, error: null });
+      setGoogleClientId(googleCalendarService.getClientId());
+      setGoogleClientIdSource(googleCalendarService.getClientIdSource());
       setCalendarSync(googleCalendarService.getSyncState());
       if (googleCalendarService.isConnected()) {
         void refreshUserCalendars();
+        void syncOnInitRef.current?.();
+      } else if (
+        googleCalendarService.wasPreviouslyConnected() &&
+        googleCalendarService.isConfigured()
+      ) {
+        setUserCalendars([]);
         void syncOnInitRef.current?.();
       } else {
         setUserCalendars([]);
@@ -559,11 +600,24 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const conflicting = current.externalEvents.find((ev) => {
-        const evStart = new Date(ev.start).getTime();
-        const evEnd = new Date(ev.end).getTime();
-        return intervalsOverlap(startMs, endMs, evStart, evEnd);
-      });
+      const showGoogleEvents =
+        googleCalendarService.isConnected() ||
+        googleCalendarService.wasPreviouslyConnected();
+      const activeExternalEvents = current.externalEvents.filter(
+        (ev) => ev.calendar_id === 'manual' || showGoogleEvents,
+      );
+      const targetDateIso = getEventLocalDateIso(startIso);
+      const scheduleBusy = buildScheduleBusyEventsForDate(
+        targetDateIso,
+        current.settings,
+      );
+      const conflicting = [...scheduleBusy, ...activeExternalEvents].find(
+        (ev) => {
+          const evStart = new Date(ev.start).getTime();
+          const evEnd = new Date(ev.end).getTime();
+          return intervalsOverlap(startMs, endMs, evStart, evEnd);
+        },
+      );
       if (conflicting) {
         setActionError(
           `קיימת התנגשות עם האירוע הנעול "${conflicting.title}".`,
@@ -1205,7 +1259,13 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const endIso =
         rangeEndIso ?? addMinutesToIso(combineDateAndTimeIso(fridayIso, '23:59'), 1);
 
-      if (!googleCalendarService.isConnected()) {
+      if (
+        !googleCalendarService.isConnected() &&
+        !(
+          googleCalendarService.wasPreviouslyConnected() &&
+          googleCalendarService.isConfigured()
+        )
+      ) {
         setCalendarSync(googleCalendarService.getSyncState());
         return;
       }
@@ -1222,30 +1282,59 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           endIso,
           snapshotRef.current.settings.selected_calendar_ids,
         );
-        setCalendarSync(googleCalendarService.getSyncState());
+        const nextSyncState = googleCalendarService.getSyncState();
+        setCalendarSync(nextSyncState);
 
-        await commitSnapshot((prev) => {
-          const manualEvents = prev.externalEvents.filter(
-            (ev) => ev.calendar_id === 'manual',
-          );
-          return {
-            ...prev,
-            externalEvents: [...manualEvents, ...fetched],
-          };
-        });
-      } catch (error) {
+        if (nextSyncState.status === 'synced' || fetched.length > 0) {
+          await commitSnapshot((prev) => {
+            const manualEvents = prev.externalEvents.filter(
+              (ev) => ev.calendar_id === 'manual',
+            );
+            return {
+              ...prev,
+              externalEvents: [...manualEvents, ...fetched],
+            };
+          });
+        }
+      } catch {
         setCalendarSync(googleCalendarService.getSyncState());
-        setActionError(
-          error instanceof Error
-            ? error.message
-            : 'שגיאה בסנכרון מול Google Calendar.',
-        );
       }
     },
     [commitSnapshot],
   );
 
   syncOnInitRef.current = syncGoogleCalendar;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    const handleResumeOrOnline = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      if (
+        googleCalendarService.wasPreviouslyConnected() &&
+        googleCalendarService.isConfigured()
+      ) {
+        const currentSync = googleCalendarService.getSyncState();
+        setCalendarSync(currentSync);
+        if (!googleCalendarService.isConnected() || currentSync.is_using_cache) {
+          void syncOnInitRef.current?.();
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResumeOrOnline);
+    window.addEventListener('online', handleResumeOrOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResumeOrOnline);
+      window.removeEventListener('online', handleResumeOrOnline);
+    };
+  }, []);
 
   const connectGoogleCalendar = useCallback(async (): Promise<void> => {
     setActionError(null);
@@ -1269,6 +1358,32 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         error instanceof Error
           ? error.message
           : 'לא ניתן היה להתחבר ל-Google Calendar.';
+      setActionError(message);
+    }
+  }, [commitSnapshot, refreshUserCalendars, syncGoogleCalendar]);
+
+  const reconnectGoogleCalendar = useCallback(async (): Promise<void> => {
+    setActionError(null);
+    try {
+      const nextState = await googleCalendarService.reconnect();
+      setCalendarSync(nextState);
+      const writeCalId = await googleCalendarService.ensureSprintCalendar(
+        snapshotRef.current.settings.write_calendar_id,
+      );
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          write_calendar_id: writeCalId,
+        },
+      }));
+      await Promise.all([refreshUserCalendars(), syncGoogleCalendar()]);
+    } catch (error) {
+      setCalendarSync(googleCalendarService.getSyncState());
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'לא ניתן היה להתחבר מחדש ל-Google Calendar.';
       setActionError(message);
     }
   }, [commitSnapshot, refreshUserCalendars, syncGoogleCalendar]);
@@ -1508,8 +1623,47 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   const loadExampleSprint = useCallback(async (): Promise<void> => {
     const example = createExampleSprintSnapshot();
     setObligationOverrideActive(false);
-    await commitSnapshot(() => example);
+    await commitSnapshot((prev) => {
+      const cleaned = removeSampleDataFromSnapshot(prev);
+      return {
+        ...example,
+        settings: prev.settings,
+        activeSprint: cleaned.activeSprint ?? example.activeSprint,
+        tasks: [...cleaned.tasks, ...example.tasks],
+        templates: [...cleaned.templates, ...example.templates],
+        parkingLot: [...cleaned.parkingLot, ...example.parkingLot],
+        focusSessions: cleaned.focusSessions,
+        activeFocusSession: cleaned.activeFocusSession,
+        externalEvents: cleaned.externalEvents,
+        nightLogs: [
+          ...cleaned.nightLogs,
+          ...example.nightLogs.filter(
+            (ex) =>
+              !cleaned.nightLogs.some((u) => u.night_date === ex.night_date),
+          ),
+        ],
+      };
+    });
   }, [commitSnapshot]);
+
+  const clearSampleData = useCallback(async (): Promise<void> => {
+    setActionError(null);
+    await commitSnapshot((prev) => removeSampleDataFromSnapshot(prev));
+  }, [commitSnapshot]);
+
+  const importBackup = useCallback(
+    async (payload: BackupPayload): Promise<void> => {
+      setActionError(null);
+      setObligationOverrideActive(false);
+      await repoRef.current.saveSnapshot(payload.snapshot);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        applyBackupExtrasToStorage(payload.extras, window.localStorage);
+      }
+      googleCalendarService.reloadFromStorage();
+      await reload();
+    },
+    [reload],
+  );
 
   const resetAllData = useCallback(async (): Promise<void> => {
     setActionError(null);
@@ -1528,6 +1682,25 @@ export function SprintProvider({ children }: { children: ReactNode }) {
 
   const data = asyncState.data;
 
+  const shouldShowGoogleEvents =
+    calendarSync.status !== 'disconnected' ||
+    googleCalendarService.wasPreviouslyConnected();
+
+  // Keep Google Calendar events visible when connected OR while showing cached events
+  // (e.g. needs_reconnect / offline). Only hide them when explicitly disconnected.
+  const visibleExternalEvents = useMemo(
+    () =>
+      data.externalEvents.filter(
+        (ev) => ev.calendar_id === 'manual' || shouldShowGoogleEvents,
+      ),
+    [data.externalEvents, shouldShowGoogleEvents],
+  );
+
+  const hasSampleData = useMemo(
+    () => snapshotHasSampleData(data),
+    [data],
+  );
+
   const progress = useMemo(
     () =>
       calculateSprintProgress(
@@ -1543,9 +1716,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         sprint: data.activeSprint,
         tasks: data.tasks,
         settings: data.settings,
-        externalEvents: data.externalEvents,
+        externalEvents: visibleExternalEvents,
       }),
-    [data.activeSprint, data.tasks, data.settings, data.externalEvents],
+    [data.activeSprint, data.tasks, data.settings, visibleExternalEvents],
   );
 
   const activeTask = useMemo(
@@ -1563,14 +1736,13 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       parkingLot: data.parkingLot,
       focusSessions: data.focusSessions,
       activeFocusSession: data.activeFocusSession,
-      externalEvents: data.externalEvents,
+      externalEvents: visibleExternalEvents,
       nightLogs: data.nightLogs,
       calendarSync,
       isGoogleCalendarConfigured: googleClientId.length > 0,
       googleClientId,
       googleClientIdSource,
       userCalendars,
-      storageMode,
       progress,
       sprintCapacity,
       activeTask,
@@ -1611,6 +1783,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       refreshUserCalendars,
       syncGoogleCalendar,
       connectGoogleCalendar,
+      reconnectGoogleCalendar,
       disconnectGoogleCalendar,
       addManualExternalEvent,
       deleteManualExternalEvent,
@@ -1622,16 +1795,20 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       activateNightGuardOverride,
       cancelNightGuardOverride,
       loadExampleSprint,
+      hasSampleData,
+      clearSampleData,
+      importBackup,
       resetAllData,
     }),
     [
       asyncState,
       data,
+      visibleExternalEvents,
+      hasSampleData,
       calendarSync,
       googleClientId,
       googleClientIdSource,
       userCalendars,
-      storageMode,
       progress,
       sprintCapacity,
       activeTask,
@@ -1672,6 +1849,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       refreshUserCalendars,
       syncGoogleCalendar,
       connectGoogleCalendar,
+      reconnectGoogleCalendar,
       disconnectGoogleCalendar,
       addManualExternalEvent,
       deleteManualExternalEvent,
@@ -1683,6 +1861,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       activateNightGuardOverride,
       cancelNightGuardOverride,
       loadExampleSprint,
+      clearSampleData,
+      importBackup,
       resetAllData,
     ],
   );

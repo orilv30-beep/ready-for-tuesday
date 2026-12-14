@@ -9,6 +9,7 @@ import { addMinutesToIso } from '../../lib/dateUtils';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 export interface MidweekPocketCardProps {
   pocket: MidweekPocket;
@@ -63,7 +64,7 @@ export function MidweekPocketCard({
               {pocket.start_time}–{pocket.end_time}
             </span>
           </span>
-          <span className="rounded-full bg-[#EEF4E8] border border-[#C5D4BC] px-2.5 py-0.5 text-[11px] font-semibold text-[#3E5C37]">
+          <span className="rounded-full bg-[#EEF4E8] border border-[#C5D4BC] px-2.5 py-0.5 text-xs font-semibold text-[#3E5C37]">
             <span dir="ltr" className="tabular-nums">
               {pocket.duration_minutes}
             </span>{' '}
@@ -71,14 +72,14 @@ export function MidweekPocketCard({
           </span>
         </div>
 
-        <span className="rounded-full bg-[#F3EBDC] px-2.5 py-0.5 text-[11px] font-medium text-[#5E5045]">
+        <span className="rounded-full bg-[#F3EBDC] px-2.5 py-0.5 text-xs font-medium text-[#5E5045]">
           {pocket.period_label}
         </span>
       </div>
 
       {suggestions.length > 0 ? (
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold text-[#8C7D70]">
+          <p className="text-xs font-semibold text-[#8C7D70]">
             משימות מתאימות לחלון זה:
           </p>
           {suggestions.map((suggestion) => {
@@ -96,14 +97,15 @@ export function MidweekPocketCard({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <HatBadge hat={task.hat} tier={task.tier} />
-                    <span className="rounded-full bg-[#FAF5EC] border border-[#E2D6C5] px-2 py-0.5 text-[10px] font-medium text-[#6B4423]">
+                    {task.is_sample && <SampleBadge />}
+                    <span className="rounded-full bg-[#FAF5EC] border border-[#E2D6C5] px-2 py-0.5 text-xs font-medium text-[#6B4423]">
                       {fit_label}
                     </span>
                   </div>
                   <p className="text-sm font-bold text-[#2E241C] leading-snug">
                     {task.title}
                   </p>
-                  <p className="text-[11px] text-[#8C7D70]">
+                  <p className="text-xs text-[#8C7D70]">
                     <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">
                       {recommended_minutes}
                     </span>{' '}

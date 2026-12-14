@@ -93,7 +93,7 @@ export function WoodTimerRing({
               {isPaused ? 'מושהה כעת' : 'דקות נותרות'}
             </span>
             <span className="mt-2 h-0.5 w-16 rounded-full bg-[#6B4423]/30" aria-hidden="true" />
-            <span className="mt-1.5 text-[11px] sm:text-xs text-[#8C7D70]">
+            <span className="mt-1.5 text-xs text-[#8C7D70]">
               מתוך{' '}
               <span dir="ltr" className="tabular-nums font-medium">
                 {totalMinutesRounded}
@@ -132,7 +132,7 @@ export function WoodTimerRing({
       {shortcutHref && (
         <a
           href={shortcutHref}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white px-3 py-1.5 text-xs font-medium text-[#6B4423] hover:bg-[#F4EFE6] transition-colors"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white px-4 py-2 text-xs font-medium text-[#6B4423] hover:bg-[#F4EFE6] transition-colors"
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           <span>הפעל מצב Focus במכשיר</span>

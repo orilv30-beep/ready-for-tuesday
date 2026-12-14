@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, Inbox, Trash2 } from 'lucide-react';
 import type { ParkingLotItem, Task } from '../../types';
 import { Card } from '../ui/Card';
+import { SampleBadge } from '../ui/SampleBadge';
 
 export interface ErrandsChecklistProps {
   errands: Task[];
@@ -36,7 +37,7 @@ export function ErrandsChecklist({
           דק&apos;):
         </h2>
         {isOverCap && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B44332]">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#B44332]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               חריגה של{' '}
@@ -69,7 +70,7 @@ export function ErrandsChecklist({
                       <button
                         type="button"
                         onClick={() => onToggleTaskDone(task.id)}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 min-h-[40px] py-1.5 text-start cursor-pointer group"
+                        className="flex items-center gap-2.5 min-w-0 flex-1 min-h-11 py-1.5 text-start cursor-pointer group"
                       >
                         <span
                           className={[
@@ -89,6 +90,7 @@ export function ErrandsChecklist({
                         >
                           {task.title}
                         </span>
+                        {task.is_sample && <SampleBadge />}
                       </button>
                       <span className="text-xs text-[#8C7D70] shrink-0 whitespace-nowrap">
                         <span dir="ltr" className="tabular-nums">
@@ -108,7 +110,7 @@ export function ErrandsChecklist({
                   errands.length > 0 ? 'border-t border-[#E2D6C5] pt-2.5 space-y-1.5' : 'space-y-1.5'
                 }
               >
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#7D6548]">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7D6548]">
                   <Inbox className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>מתוך מגרסת ההסחות (לטיפול בצהריים):</span>
                 </div>
@@ -118,7 +120,7 @@ export function ErrandsChecklist({
                       <button
                         type="button"
                         onClick={() => onToggleParkingProcessed(item.id)}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 min-h-[40px] py-1.5 text-start cursor-pointer group"
+                        className="flex items-center gap-2.5 min-w-0 flex-1 min-h-11 py-1.5 text-start cursor-pointer group"
                       >
                         <span
                           className={[
@@ -138,12 +140,13 @@ export function ErrandsChecklist({
                         >
                           {item.text}
                         </span>
+                        {item.is_sample && <SampleBadge />}
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteParkingItem(item.id)}
                         aria-label={`מחק ${item.text}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer shrink-0"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer shrink-0"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>

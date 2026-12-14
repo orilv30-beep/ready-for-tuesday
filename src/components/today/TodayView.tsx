@@ -5,22 +5,27 @@ import {
   CheckCircle2,
   ClipboardList,
   Moon,
+  Plus,
+  RefreshCw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useNightGuardStatus } from '../../hooks/useNightGuardStatus';
-import { isMidweekDay } from '../../lib/dateUtils';
+import { formatLastUpdatedHebrew, isMidweekDay } from '../../lib/dateUtils';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
 import { getWeekNightSummary } from '../../lib/nightGuardEngine';
 import { useSprint } from '../../store/SprintContext';
 import type { AppTab, Task } from '../../types';
 import { CalendarView } from '../calendar/CalendarView';
+import { ClearSampleDataModal } from '../modals/ClearSampleDataModal';
 import { ObligationOverrideModal } from '../modals/ObligationOverrideModal';
+import { TaskFormModal } from '../modals/TaskFormModal';
 import { NightGuardCard } from '../night/NightGuardCard';
-import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
+import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { SampleBadge } from '../ui/SampleBadge';
 import { SprintShoeIcon } from '../ui/SprintShoeIcon';
 import { ActiveTaskHeroCard } from './ActiveTaskHeroCard';
 import { BufferSection } from './BufferSection';
@@ -63,12 +68,15 @@ export function TodayView({
     tasks,
     parkingLot,
     nightLogs,
+    calendarSync,
     progress,
     activeTask,
+    hasSampleData,
     obligationOverrideActive,
     actionError,
     clearActionError,
     reload,
+    reconnectGoogleCalendar,
     toggleTaskDone,
     setActiveAnchorTask,
     addParkingLotItem,
@@ -78,16 +86,19 @@ export function TodayView({
     revokeObligationOverride,
     cancelNightGuardOverride,
     loadExampleSprint,
+    clearSampleData,
     resetAllData,
   } = useSprint();
 
   const nightGuard = useNightGuardStatus();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [overrideModalOpen, setOverrideModalOpen] = useState(false);
+  const [addTaskModalOpen, setAddTaskModalOpen] = useState(false);
+  const [clearSampleModalOpen, setClearSampleModalOpen] = useState(false);
+  const [reconnectingCalendar, setReconnectingCalendar] = useState(false);
 
   const nightSummary = useMemo(
-    () =>
-      getWeekNightSummary(nightLogs, settings.night_guard.active_days),
+    () => getWeekNightSummary(nightLogs, settings.night_guard.active_days),
     [nightLogs, settings.night_guard.active_days],
   );
   const midweek = useMemo(() => isMidweekDay(), []);
@@ -125,13 +136,144 @@ export function TodayView({
     }
   };
 
+  const handleReconnectCalendar = () => {
+    setReconnectingCalendar(true);
+    void reconnectGoogleCalendar().finally(() => {
+      setReconnectingCalendar(false);
+    });
+  };
+
+  const cachedLastUpdatedLabel = formatLastUpdatedHebrew(
+    calendarSync.last_synced_at,
+  );
+
+  const calendarReconnectBanner =
+    calendarSync.status === 'needs_reconnect' ? (
+      <div
+        role="status"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#D4A77A] bg-[#FBF4EA] p-4 text-start shadow-xs"
+      >
+        <div className="space-y-1 min-w-0">
+          <p className="text-sm sm:text-base font-bold text-[#2E241C]">
+            החיבור ליומן פג, לחץ להתחבר מחדש
+          </p>
+          {cachedLastUpdatedLabel && (
+            <p className="text-xs text-[#5E5045]">
+              מוצגים אירועים שמורים • {cachedLastUpdatedLabel}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="primary"
+          size="lg"
+          loading={reconnectingCalendar}
+          onClick={handleReconnectCalendar}
+          className="w-full sm:w-auto shrink-0"
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <span>התחבר מחדש ליומן</span>
+        </Button>
+      </div>
+    ) : null;
+
+  const sampleDataBanner = hasSampleData ? (
+    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#D4B483] bg-[#FDF6E7] px-4 py-2.5 text-start">
+      <div className="flex items-center gap-2 min-w-0">
+        <SampleBadge />
+        <span className="text-xs text-[#5E5045]">
+          מוצגים נתוני דוגמה להתנסות. ניתן להסיר אותם בלחיצה אחת בלי לפגוע במשימות שלך.
+        </span>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setClearSampleModalOpen(true)}
+        className="shrink-0"
+      >
+        <Trash2 className="h-3.5 w-3.5 text-[#7A541F]" aria-hidden="true" />
+        <span>נקה נתוני דוגמה</span>
+      </Button>
+    </div>
+  ) : null;
+
   if (!activeSprint) {
     const openParkingItems = parkingLot.filter((item) => !item.processed);
+    const openBacklogCount = tasks.filter((t) => t.status !== 'done').length;
+
     return (
       <div className="space-y-5">
+        {calendarReconnectBanner}
         {actionError && (
           <ErrorBanner message={actionError} onDismiss={clearActionError} />
         )}
+
+        {/* FIRST ON SCREEN: What to do now / Clear CTA above Night Guard, streak, and parking lot */}
+        <section aria-label="מה עושים עכשיו" className="text-start">
+          <Card variant="wood" padding="md" className="space-y-3.5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF9]/90 border border-[#CEB08A] text-[#6B4423]">
+                <SprintShoeIcon className="h-6 w-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-[#6B4423]">מה עושים עכשיו?</p>
+                <h2 className="mt-0.5 text-base sm:text-lg font-bold text-[#2E241C] leading-snug">
+                  {midweek
+                    ? 'אין ספרינט פעיל כרגע — אפשר לתכנן חלונות יום או להכין את מוצ״ש'
+                    : 'עדיין לא נבנה ספרינט לשבוע הזה'}
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-[#5E5045] leading-relaxed">
+                  {openBacklogCount > 0
+                    ? `יש לך ${openBacklogCount} משימות פתוחות במחסן. פתח את אשף מוצ״ש כדי לבחור סל ולנעול משימת הזנקה, או הוסף משימה חדשה.`
+                    : 'התחל את אשף תכנון מוצ״ש כדי לבחור את סל המשימות ולנעול משימת הזנקה, או הוסף משימה ראשונה עכשיו.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => onNavigateTab('motzash')}
+              >
+                <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                <span>התחל תכנון מוצ&quot;ש</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => setAddTaskModalOpen(true)}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>הוסף משימה</span>
+              </Button>
+
+              {midweek && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={() => onNavigateTab('midweek')}
+                >
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                  <span>חלונות העבודה (שלישי–שישי)</span>
+                </Button>
+              )}
+
+              {!hasSampleData && tasks.length === 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void loadExampleSprint()}
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <span>טען ספרינט לדוגמה</span>
+                </Button>
+              )}
+            </div>
+          </Card>
+        </section>
+
+        {sampleDataBanner}
 
         {midweek && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#C49A6C]/50 bg-[#FBF4EA] px-4 py-2.5 text-xs sm:text-sm text-[#5E5045]">
@@ -170,15 +312,16 @@ export function TodayView({
                   <button
                     type="button"
                     onClick={() => void toggleParkingLotProcessed(item.id)}
-                    className="min-w-0 flex-1 text-start hover:underline cursor-pointer"
+                    className="flex min-h-11 items-center gap-1.5 min-w-0 flex-1 py-1 text-start hover:underline cursor-pointer"
                   >
-                    {item.text}
+                    <span className="min-w-0 break-words">{item.text}</span>
+                    {item.is_sample && <SampleBadge />}
                   </button>
                   <button
                     type="button"
                     onClick={() => void deleteParkingLotItem(item.id)}
                     aria-label={`מחק ${item.text}`}
-                    className="rounded-lg p-1 text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-white hover:text-[#B44332] transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -188,20 +331,16 @@ export function TodayView({
           </Card>
         )}
 
-        <EmptyState
-          icon={<SprintShoeIcon className="h-6 w-6" />}
-          title="עדיין לא נבנה ספרינט לשבוע הזה"
-          description="התחל את אשף תכנון מוצ״ש כדי לבדוק זמינות ביומן, לבחור את סל המשימות ולנעול את משימת ההזנקה — או טען ספרינט לדוגמה להתנסות מיידית."
-          primaryAction={{
-            label: 'התחל תכנון מוצ"ש',
-            icon: <ClipboardList className="h-4 w-4" aria-hidden="true" />,
-            onClick: () => onNavigateTab('motzash'),
-          }}
-          secondaryAction={{
-            label: 'טען ספרינט לדוגמה',
-            icon: <Sparkles className="h-4 w-4" aria-hidden="true" />,
-            onClick: () => void loadExampleSprint(),
-          }}
+        <TaskFormModal
+          isOpen={addTaskModalOpen}
+          onClose={() => setAddTaskModalOpen(false)}
+          addToSprintByDefault={false}
+        />
+
+        <ClearSampleDataModal
+          isOpen={clearSampleModalOpen}
+          onClose={() => setClearSampleModalOpen(false)}
+          onConfirm={clearSampleData}
         />
       </div>
     );
@@ -227,11 +366,80 @@ export function TodayView({
   );
   const allSprintTasksDone =
     sprintTasks.length > 0 && sprintTasks.every((t) => t.status === 'done');
-  const showMidweekBanner = allSprintTasksDone || isMidweekDay();
+  const showMidweekBanner = allSprintTasksDone || midweek;
   const remainingMustCount = Math.max(0, progress.must_total - progress.must_done);
 
   const mainContent = (
     <div className="space-y-5">
+      {/* FIRST ON SCREEN: Active task hero card OR clear "what to do now" CTA */}
+      {activeTask ? (
+        <ActiveTaskHeroCard
+          task={activeTask}
+          morningPeakStart={settings.morning_peak_start}
+          onStartFocus={onStartFocus}
+          onToggleDone={(id) => void toggleTaskDone(id)}
+        />
+      ) : allSprintTasksDone ? (
+        <Card variant="muted" padding="md" className="border-[#C5D4BC] bg-[#F2F6EE] text-start">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#4A6B42] mt-0.5" aria-hidden="true" />
+              <div>
+                <h3 className="text-base font-bold text-[#2E241C]">
+                  כל משימות היום הושלמו – מוכן לשלישי!
+                </h3>
+                <p className="mt-0.5 text-xs sm:text-sm text-[#5E5045]">
+                  אפשר לבצע סיכום ספרינט קצר ולהתכונן לשבוע החדש בראש שקט.
+                </p>
+              </div>
+            </div>
+            <Button variant="primary" size="sm" onClick={onOpenWrapUp} className="shrink-0">
+              <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />
+              <span>סיכום שני בערב</span>
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <section aria-label="מה עושים עכשיו" className="text-start">
+          <Card variant="wood" padding="md" className="space-y-3">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF9]/90 border border-[#CEB08A] text-[#6B4423]">
+                <SprintShoeIcon className="h-6 w-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-[#6B4423]">מה עושים עכשיו?</p>
+                <h2 className="mt-0.5 text-base font-bold text-[#2E241C]">
+                  תוכנית היום ריקה — בחר או הוסף משימה להתחלה
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-[#5E5045] leading-relaxed">
+                  הוסף משימה לספרינט או פתח את אשף תכנון מוצ&quot;ש כדי לקבוע משימת עוגן לשיא הריכוז.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => setAddTaskModalOpen(true)}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>הוסף משימה לספרינט</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => onNavigateTab('motzash')}
+              >
+                <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                <span>עבור לתכנון מוצ&quot;ש</span>
+              </Button>
+            </div>
+          </Card>
+        </section>
+      )}
+
+      {sampleDataBanner}
+
       {nightGuard.status.phase === 'warning' && !nightGuard.todayLog && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4A77A] bg-[#FBF4EA] px-4 py-3 text-start">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -278,45 +486,6 @@ export function TodayView({
             מעבר לחלונות העבודה של שלישי–שישי
           </Button>
         </Card>
-      )}
-
-      {activeTask ? (
-        <ActiveTaskHeroCard
-          task={activeTask}
-          morningPeakStart={settings.morning_peak_start}
-          onStartFocus={onStartFocus}
-          onToggleDone={(id) => void toggleTaskDone(id)}
-        />
-      ) : allSprintTasksDone ? (
-        <Card variant="muted" padding="md" className="border-[#C5D4BC] bg-[#F2F6EE] text-start">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#4A6B42] mt-0.5" aria-hidden="true" />
-              <div>
-                <h3 className="text-base font-bold text-[#2E241C]">
-                  כל משימות היום הושלמו – מוכן לשלישי!
-                </h3>
-                <p className="mt-0.5 text-xs sm:text-sm text-[#5E5045]">
-                  אפשר לבצע סיכום ספרינט קצר ולהתכונן לשבוע החדש בראש שקט.
-                </p>
-              </div>
-            </div>
-            <Button variant="primary" size="sm" onClick={onOpenWrapUp} className="shrink-0">
-              <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />
-              <span>סיכום שני בערב</span>
-            </Button>
-          </div>
-        </Card>
-      ) : (
-        <EmptyState
-          icon={<SprintShoeIcon className="h-6 w-6" />}
-          title="אין משימה פעילה בספרינט"
-          description="בחר משימות מהמחסן או מאשף מוצ״ש כדי לקבוע משימת עוגן לשיא הריכוז."
-          primaryAction={{
-            label: 'עבור לתכנון מוצ"ש',
-            onClick: () => onNavigateTab('motzash'),
-          }}
-        />
       )}
 
       <UpNextList
@@ -369,6 +538,7 @@ export function TodayView({
 
   return (
     <div className="space-y-4">
+      {calendarReconnectBanner}
       {actionError && (
         <ErrorBanner message={actionError} onDismiss={clearActionError} />
       )}
@@ -396,6 +566,18 @@ export function TodayView({
           setOverrideModalOpen(false);
         }}
         onClose={() => setOverrideModalOpen(false)}
+      />
+
+      <TaskFormModal
+        isOpen={addTaskModalOpen}
+        onClose={() => setAddTaskModalOpen(false)}
+        addToSprintByDefault
+      />
+
+      <ClearSampleDataModal
+        isOpen={clearSampleModalOpen}
+        onClose={() => setClearSampleModalOpen(false)}
+        onConfirm={clearSampleData}
       />
     </div>
   );

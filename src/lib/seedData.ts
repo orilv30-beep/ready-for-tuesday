@@ -1,13 +1,14 @@
 import type { AppSnapshot, NightLogEntry } from '../types';
 import {
   cloneDefaultNightGuardSettings,
+  cloneDefaultNotificationSettings,
+  cloneDefaultWeeklySchedule,
   DEFAULT_SETTINGS,
   DEFAULT_USER_ID,
 } from './constants';
 import {
   combineDateAndTimeIso,
   getCurrentWeekSundayIso,
-  getMidweekDayDateIso,
   getSprintDayDateIso,
 } from './dateUtils';
 import { formatLocalDateIsoFromDate, shiftLocalDays } from './nightGuardEngine';
@@ -27,6 +28,7 @@ function buildExampleNightLogs(now: Date = new Date()): NightLogEntry[] {
       night_date: latest,
       status: 'on_time',
       closed_at: `${latest}T23:08:00`,
+      is_sample: true,
     });
   }
   if (middle) {
@@ -34,6 +36,7 @@ function buildExampleNightLogs(now: Date = new Date()): NightLogEntry[] {
       night_date: middle,
       status: 'on_time',
       closed_at: `${middle}T23:12:00`,
+      is_sample: true,
     });
   }
   if (oldest) {
@@ -43,6 +46,7 @@ function buildExampleNightLogs(now: Date = new Date()): NightLogEntry[] {
       closed_at: `${oldest}T23:40:00`,
       trigger: 'youtube',
       note: 'הארכה קלה בגלל סרטון המשך',
+      is_sample: true,
     });
   }
   return entries;
@@ -53,7 +57,9 @@ export function createEmptySnapshot(): AppSnapshot {
     settings: {
       ...DEFAULT_SETTINGS,
       selected_calendar_ids: [...DEFAULT_SETTINGS.selected_calendar_ids],
+      weekly_schedule: cloneDefaultWeeklySchedule(),
       night_guard: cloneDefaultNightGuardSettings(),
+      notifications: cloneDefaultNotificationSettings(),
     },
     activeSprint: null,
     tasks: [],
@@ -69,9 +75,6 @@ export function createEmptySnapshot(): AppSnapshot {
 export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot {
   const sundayIso = baseSundayIso ?? getCurrentWeekSundayIso();
   const mondayIso = getSprintDayDateIso(sundayIso, 'monday');
-  const tueIso = getMidweekDayDateIso(sundayIso, 'tuesday');
-  const wedIso = getMidweekDayDateIso(sundayIso, 'wednesday');
-  const thuIso = getMidweekDayDateIso(sundayIso, 'thursday');
   const nowIso = new Date().toISOString();
   const sprintId = 'sprint-example-1';
 
@@ -79,7 +82,9 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
     settings: {
       ...DEFAULT_SETTINGS,
       selected_calendar_ids: [...DEFAULT_SETTINGS.selected_calendar_ids],
+      weekly_schedule: cloneDefaultWeeklySchedule(),
       night_guard: cloneDefaultNightGuardSettings(),
+      notifications: cloneDefaultNotificationSettings(),
     },
     activeSprint: {
       id: sprintId,
@@ -90,6 +95,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
       anchor_task_id: 'task-ex-teach-1',
       motzash_completed_at: nowIso,
       completed_at: null,
+      is_sample: true,
     },
     tasks: [
       {
@@ -111,6 +117,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-teach-2',
@@ -131,6 +138,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-teach-3',
@@ -151,6 +159,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-teach-4',
@@ -171,6 +180,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-studio-1',
@@ -191,6 +201,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-buffer-1',
@@ -211,6 +222,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-buffer-2',
@@ -231,6 +243,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-errand-1',
@@ -251,6 +264,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-errand-2',
@@ -271,6 +285,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-project-1',
@@ -291,6 +306,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-backlog-1',
@@ -311,6 +327,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
       {
         id: 'task-ex-backlog-2',
@@ -331,6 +348,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         google_event_id: null,
         created_at: nowIso,
         updated_at: nowIso,
+        is_sample: true,
       },
     ],
     templates: [
@@ -343,6 +361,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         default_estimated_minutes: 45,
         default_done_definition: 'מערך שיעור מוכן להדפסה + דף עבודה',
         default_first_micro_step: 'פתיחת תיקיית השיעורים של כיתה ט׳',
+        is_sample: true,
       },
       {
         id: 'tpl-ex-2',
@@ -353,6 +372,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         default_estimated_minutes: 30,
         default_done_definition: 'מתן משוב לכל ההגשות ובדיקת משו״ב',
         default_first_micro_step: 'פתיחת רשימת ההגשות',
+        is_sample: true,
       },
     ],
     parkingLot: [
@@ -363,93 +383,91 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         captured_during_task_id: 'task-ex-teach-1',
         created_at: nowIso,
         processed: false,
+        is_sample: true,
       },
     ],
     focusSessions: [],
     activeFocusSession: null,
-    externalEvents: [
-      {
-        id: 'ext-ex-1',
-        source: 'google_external',
-        title: 'פגישת זום תיאום עם רכזת פדגוגית',
-        start: combineDateAndTimeIso(sundayIso, '10:30'),
-        end: combineDateAndTimeIso(sundayIso, '11:30'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-2',
-        source: 'google_external',
-        title: 'איסוף הילדים / סידורים אישיים',
-        start: combineDateAndTimeIso(sundayIso, '13:30'),
-        end: combineDateAndTimeIso(sundayIso, '14:30'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-3',
-        source: 'google_external',
-        title: 'שיחה שבועית עם לקוח אולפן',
-        start: combineDateAndTimeIso(mondayIso, '10:00'),
-        end: combineDateAndTimeIso(mondayIso, '11:00'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-tue-1',
-        source: 'google_external',
-        title: 'הוראה בבית ספר (כיתות ט׳–י׳)',
-        start: combineDateAndTimeIso(tueIso, '08:00'),
-        end: combineDateAndTimeIso(tueIso, '11:15'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-tue-2',
-        source: 'google_external',
-        title: 'ישיבת צוות פדגוגית',
-        start: combineDateAndTimeIso(tueIso, '13:00'),
-        end: combineDateAndTimeIso(tueIso, '14:15'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-wed-1',
-        source: 'google_external',
-        title: 'שיעורי בוקר והדרכה',
-        start: combineDateAndTimeIso(wedIso, '08:30'),
-        end: combineDateAndTimeIso(wedIso, '12:00'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-wed-2',
-        source: 'google_external',
-        title: 'איסוף הבת וזמן משפחה',
-        start: combineDateAndTimeIso(wedIso, '15:30'),
-        end: combineDateAndTimeIso(wedIso, '16:30'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-thu-1',
-        source: 'google_external',
-        title: 'הקלטת ערוצים באולפן',
-        start: combineDateAndTimeIso(thuIso, '09:00'),
-        end: combineDateAndTimeIso(thuIso, '11:30'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-      {
-        id: 'ext-ex-thu-2',
-        source: 'google_external',
-        title: 'שיחת תיאום הפקה',
-        start: combineDateAndTimeIso(thuIso, '13:30'),
-        end: combineDateAndTimeIso(thuIso, '14:30'),
-        calendar_id: 'primary',
-        is_locked: true,
-      },
-    ],
+    // Do not seed fake Google Calendar events when Google Calendar is not connected.
+    externalEvents: [],
     nightLogs: buildExampleNightLogs(),
+  };
+}
+
+export function hasSampleData(snapshot: AppSnapshot): boolean {
+  return Boolean(
+    snapshot.activeSprint?.is_sample ||
+      snapshot.tasks.some((t) => t.is_sample) ||
+      snapshot.templates.some((tpl) => tpl.is_sample) ||
+      snapshot.parkingLot.some((item) => item.is_sample) ||
+      snapshot.externalEvents.some((ev) => ev.is_sample) ||
+      snapshot.nightLogs.some((log) => log.is_sample),
+  );
+}
+
+/**
+ * Removes ONLY sample-flagged items from a snapshot, preserving all
+ * user-created tasks, templates, parking lot items, events, logs, and settings.
+ */
+export function removeSampleDataFromSnapshot(snapshot: AppSnapshot): AppSnapshot {
+  const sampleTaskIds = new Set(
+    snapshot.tasks.filter((t) => t.is_sample).map((t) => t.id),
+  );
+
+  const remainingTasks = snapshot.tasks.filter((t) => !t.is_sample);
+  const remainingTemplates = snapshot.templates.filter((tpl) => !tpl.is_sample);
+  const remainingParkingLot = snapshot.parkingLot.filter(
+    (item) => !item.is_sample,
+  );
+  const remainingExternalEvents = snapshot.externalEvents.filter(
+    (ev) => !ev.is_sample,
+  );
+  const remainingNightLogs = snapshot.nightLogs.filter((log) => !log.is_sample);
+  const remainingFocusSessions = snapshot.focusSessions.filter(
+    (session) => !sampleTaskIds.has(session.task_id),
+  );
+  const remainingActiveFocusSession =
+    snapshot.activeFocusSession &&
+    sampleTaskIds.has(snapshot.activeFocusSession.task_id)
+      ? null
+      : snapshot.activeFocusSession;
+
+  let nextActiveSprint = snapshot.activeSprint;
+  if (nextActiveSprint) {
+    const anchorRemoved =
+      nextActiveSprint.anchor_task_id !== null &&
+      sampleTaskIds.has(nextActiveSprint.anchor_task_id);
+
+    if (nextActiveSprint.is_sample) {
+      const hasUserTasksInSprint = remainingTasks.some(
+        (t) => t.sprint_id === nextActiveSprint!.id,
+      );
+      if (hasUserTasksInSprint) {
+        nextActiveSprint = {
+          ...nextActiveSprint,
+          is_sample: false,
+          anchor_task_id: anchorRemoved ? null : nextActiveSprint.anchor_task_id,
+        };
+      } else {
+        nextActiveSprint = null;
+      }
+    } else if (anchorRemoved) {
+      nextActiveSprint = {
+        ...nextActiveSprint,
+        anchor_task_id: null,
+      };
+    }
+  }
+
+  return {
+    ...snapshot,
+    activeSprint: nextActiveSprint,
+    tasks: remainingTasks,
+    templates: remainingTemplates,
+    parkingLot: remainingParkingLot,
+    focusSessions: remainingFocusSessions,
+    activeFocusSession: remainingActiveFocusSession,
+    externalEvents: remainingExternalEvents,
+    nightLogs: remainingNightLogs,
   };
 }

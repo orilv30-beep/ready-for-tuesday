@@ -7,8 +7,9 @@ import type {
 } from '../../types';
 import { calculateDayExternalBlockedMorningMinutes } from '../../lib/capacityEngine';
 import {
-  combineDateAndTimeIso, formatHebrewFullDate, formatMinutesAsHoursHebrew, formatTime24h, getSprintDayDateIso, parseTimeToMinutes,
+  combineDateAndTimeIso, formatHebrewFullDate, formatLastUpdatedHebrew, formatMinutesAsHoursHebrew, formatTime24h, getSprintDayDateIso, parseTimeToMinutes,
 } from '../../lib/dateUtils';
+import { buildScheduleBusyEventsForDate } from '../../lib/scheduleEngine';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ErrorBanner } from '../ui/AsyncStateView';
@@ -54,10 +55,17 @@ export function Step1Availability({
   const dailyPeak = Math.max(0, parseTimeToMinutes(settings.morning_peak_end) - parseTimeToMinutes(settings.morning_peak_start));
   const sundayBlocked = calculateDayExternalBlockedMorningMinutes(sundayIso, settings, externalEvents);
   const mondayBlocked = calculateDayExternalBlockedMorningMinutes(mondayIso, settings, externalEvents);
-  const dayEvents = externalEvents.filter((ev) => {
-    const evDate = getEventLocalDateIso(ev.start);
-    return evDate === sundayIso || evDate === mondayIso;
-  });
+  const scheduleEvents = [
+    ...buildScheduleBusyEventsForDate(sundayIso, settings),
+    ...buildScheduleBusyEventsForDate(mondayIso, settings),
+  ];
+  const dayEvents = [
+    ...scheduleEvents,
+    ...externalEvents.filter((ev) => {
+      const evDate = getEventLocalDateIso(ev.start);
+      return evDate === sundayIso || evDate === mondayIso;
+    }),
+  ].sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -94,6 +102,11 @@ export function Step1Availability({
           </div>
           {calendarSync.status === 'disconnected' ? (
             <Button variant="outline" size="sm" onClick={() => void onConnectCalendar()}>חבר Google Calendar</Button>
+          ) : calendarSync.status === 'needs_reconnect' ? (
+            <Button variant="primary" size="sm" onClick={() => void onConnectCalendar()}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>התחבר מחדש</span>
+            </Button>
           ) : (
             <Button variant="outline" size="sm" loading={calendarSync.status === 'syncing'} onClick={() => void onSyncCalendar()}>
               {calendarSync.status !== 'syncing' && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -103,10 +116,22 @@ export function Step1Availability({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#5E5045]">
-          {calendarSync.status === 'synced' ? (
+          {calendarSync.status === 'synced' && !calendarSync.is_using_cache ? (
             <>
               <CalendarCheck2 className="h-4 w-4 text-[#4A6B42]" aria-hidden="true" />
               <span className="font-medium text-[#4A6B42]">היומן מסונכרן</span>
+            </>
+          ) : calendarSync.status === 'needs_reconnect' || calendarSync.is_using_cache ? (
+            <>
+              <CloudOff className="h-4 w-4 text-[#9E5A1E] shrink-0" aria-hidden="true" />
+              <span className="font-medium text-[#9E5A1E]">
+                {calendarSync.status === 'needs_reconnect'
+                  ? 'החיבור ליומן פג — מוצגים אירועים שמורים'
+                  : 'מוצגים אירועים שמורים'}
+                {calendarSync.last_synced_at
+                  ? ` • ${formatLastUpdatedHebrew(calendarSync.last_synced_at)}`
+                  : ''}
+              </span>
             </>
           ) : (
             <>
@@ -125,7 +150,7 @@ export function Step1Availability({
             <div key={item.label} className="rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-2.5">
               <p className="text-xs font-bold text-[#2E241C]">{item.label}</p>
               <p className="mt-1 text-xs text-[#4A6B42] font-semibold">פנוי בשיא הריכוז: {formatMinutesAsHoursHebrew(item.available)}</p>
-              {item.blocked > 0 && <p className="mt-0.5 text-[11px] text-[#8C7D70]">חסום ביומן: {formatMinutesAsHoursHebrew(item.blocked)}</p>}
+              {item.blocked > 0 && <p className="mt-0.5 text-xs text-[#8C7D70]">חסום ביומן: {formatMinutesAsHoursHebrew(item.blocked)}</p>}
             </div>
           ))}
         </div>
@@ -139,9 +164,12 @@ export function Step1Availability({
                   <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span className="font-medium text-[#2E241C] leading-snug">{ev.title}</span>
                   <span dir="ltr" className="tabular-nums text-[#6E6862] whitespace-nowrap">({formatTime24h(ev.start)}–{formatTime24h(ev.end)})</span>
+                  <span className="rounded-full bg-white/75 px-1.5 py-0.5 text-xs text-[#6E6862]">
+                    {ev.source === 'schedule_fixed' ? 'לו"ז קבוע' : ev.calendar_id === 'manual' ? 'ידני' : 'יומן'}
+                  </span>
                 </div>
                 {ev.calendar_id === 'manual' && (
-                  <button type="button" onClick={() => void onDeleteManualBlock(ev.id)} aria-label={`מחק חסימה ${ev.title}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6E6862] hover:text-[#B44332] cursor-pointer shrink-0">
+                  <button type="button" onClick={() => void onDeleteManualBlock(ev.id)} aria-label={`מחק חסימה ${ev.title}`} className="flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6862] hover:bg-white/70 hover:text-[#B44332] cursor-pointer shrink-0">
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 )}
@@ -172,7 +200,7 @@ export function Step1Availability({
               />
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
                 <label className="block space-y-1 col-span-2 sm:col-span-1 min-w-0">
-                  <span className="block text-[11px] font-medium text-[#5E5045]">יום</span>
+                  <span className="block text-xs font-medium text-[#5E5045]">יום</span>
                   <select
                     value={blockDay}
                     onChange={(e) => setBlockDay(e.target.value as SprintDayKey)}
@@ -183,7 +211,7 @@ export function Step1Availability({
                   </select>
                 </label>
                 <label className="block space-y-1 min-w-0">
-                  <span className="block text-[11px] font-medium text-[#5E5045]">משעה</span>
+                  <span className="block text-xs font-medium text-[#5E5045]">משעה</span>
                   <input
                     type="time"
                     dir="ltr"
@@ -193,7 +221,7 @@ export function Step1Availability({
                   />
                 </label>
                 <label className="block space-y-1 min-w-0">
-                  <span className="block text-[11px] font-medium text-[#5E5045]">עד שעה</span>
+                  <span className="block text-xs font-medium text-[#5E5045]">עד שעה</span>
                   <input
                     type="time"
                     dir="ltr"
@@ -202,7 +230,7 @@ export function Step1Availability({
                     className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs tabular-nums"
                   />
                 </label>
-                <Button type="submit" variant="primary" size="sm" className="col-span-2 sm:col-span-1 h-10 sm:h-9">
+                <Button type="submit" variant="primary" size="sm" className="col-span-2 sm:col-span-1 min-h-11 sm:h-9">
                   הוסף
                 </Button>
               </div>

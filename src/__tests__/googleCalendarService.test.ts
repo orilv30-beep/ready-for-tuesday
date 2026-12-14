@@ -440,4 +440,258 @@ describe('GoogleCalendarService', () => {
     expect(fetchMock.mock.calls[3]![0]).toContain('/events/night-event-1');
     expect((fetchMock.mock.calls[3]![1] as RequestInit).method).toBe('DELETE');
   });
+
+  it('caches fetched events with fetched_at in localStorage and returns them after tab close when silent refresh fails', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-live', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'ev-cached-1',
+            status: 'confirmed',
+            summary: 'ישיבת צוות חשובה',
+            start: { dateTime: '2026-12-20T09:00:00Z' },
+            end: { dateTime: '2026-12-20T10:30:00Z' },
+          },
+        ],
+      }),
+    );
+
+    const liveEvents = await svc.fetchEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(liveEvents).toHaveLength(1);
+    expect(liveEvents[0]?.title).toBe('ישיבת צוות חשובה');
+
+    // Simulate closing and reopening the tab: sessionStorage token is gone, localStorage persists
+    sessionStorageMock.clear();
+    const reopenedSvc = new GoogleCalendarService();
+    expect(reopenedSvc.wasPreviouslyConnected()).toBe(true);
+    expect(reopenedSvc.getSyncState().status).toBe('needs_reconnect');
+
+    const cached = reopenedSvc.getCachedEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(cached.events).toHaveLength(1);
+    expect(cached.events[0]?.title).toBe('ישיבת צוות חשובה');
+    expect(cached.fetchedAt).toBeTruthy();
+
+    // Silent refresh fails (requires interaction) -> must enter needs_reconnect and return cached events
+    const requestedPrompts: Array<string | undefined> = [];
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { error?: string }) => void;
+      }) => ({
+        requestAccessToken: (override?: { prompt?: string }) => {
+          requestedPrompts.push(override?.prompt);
+          config.callback({ error: 'interaction_required' });
+        },
+      }),
+    );
+
+    const fallbackEvents = await reopenedSvc.fetchEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(requestedPrompts).toEqual(['']);
+    expect(fallbackEvents).toHaveLength(1);
+    expect(fallbackEvents[0]?.title).toBe('ישיבת צוות חשובה');
+    expect(reopenedSvc.getSyncState().status).toBe('needs_reconnect');
+    expect(reopenedSvc.getSyncState().is_using_cache).toBe(true);
+    expect(reopenedSvc.getSyncState().error_message).toBeNull();
+  });
+
+  it('attempts silent token refresh with prompt:"" on 401 and retries request transparently', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-expired', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    // First API call returns 401; silent refresh issues a fresh token; retry succeeds
+    fetchMock
+      .mockResolvedValueOnce(
+        makeJsonResponse(401, { error: { message: 'Invalid Credentials' } }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          items: [
+            {
+              id: 'ev-after-refresh',
+              status: 'confirmed',
+              summary: 'שיעור אחרי רענון שקט',
+              start: { dateTime: '2026-12-21T10:00:00Z' },
+              end: { dateTime: '2026-12-21T11:00:00Z' },
+            },
+          ],
+        }),
+      );
+
+    const silentPrompts: Array<string | undefined> = [];
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: (override?: { prompt?: string }) => {
+          silentPrompts.push(override?.prompt);
+          config.callback({ access_token: 'tok-fresh', expires_in: 3600 });
+        },
+      }),
+    );
+
+    const events = await svc.fetchEvents(
+      '2026-12-21T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(silentPrompts).toEqual(['']);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.title).toBe('שיעור אחרי רענון שקט');
+    expect(svc.getSyncState().status).toBe('synced');
+    expect(svc.getSyncState().is_using_cache).toBe(false);
+  });
+
+  it('sets needs_reconnect on 401 when silent refresh fails and recovers on interactive reconnect', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-init', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    // Populate cache first
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'cached-before-401',
+            status: 'confirmed',
+            summary: 'אירוע שמור במטמון',
+            start: { dateTime: '2026-12-21T08:00:00Z' },
+            end: { dateTime: '2026-12-21T09:00:00Z' },
+          },
+        ],
+      }),
+    );
+    await svc.fetchEvents(
+      '2026-12-21T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+
+    // Next fetch gets 401 and silent refresh fails (popup blocked)
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(401, { error: { message: 'Token revoked' } }),
+    );
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: { error_callback?: (err: { type?: string }) => void }) => ({
+        requestAccessToken: () => {
+          config.error_callback?.({ type: 'popup_failed_to_open' });
+        },
+      }),
+    );
+
+    const eventsOn401 = await svc.fetchEvents(
+      '2026-12-21T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(eventsOn401).toHaveLength(1);
+    expect(eventsOn401[0]?.title).toBe('אירוע שמור במטמון');
+    expect(svc.getSyncState().status).toBe('needs_reconnect');
+
+    // Interactive reconnect recovers cleanly
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-reconnected', expires_in: 3600 });
+        },
+      }),
+    );
+    const reconnectedState = await svc.reconnect();
+    expect(reconnectedState.status).toBe('synced');
+    expect(svc.isConnected()).toBe(true);
+  });
+
+  it('returns cached events without crashing when offline or network fails', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementationOnce(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-net', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'offline-kept',
+            status: 'confirmed',
+            summary: 'אירוע זמין אופליין',
+            start: { dateTime: '2026-12-22T10:00:00Z' },
+            end: { dateTime: '2026-12-22T11:00:00Z' },
+          },
+        ],
+      }),
+    );
+    await svc.fetchEvents(
+      '2026-12-22T00:00:00Z',
+      '2026-12-23T00:00:00Z',
+      ['primary'],
+    );
+
+    // Simulate network failure (offline)
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const offlineEvents = await svc.fetchEvents(
+      '2026-12-22T00:00:00Z',
+      '2026-12-23T00:00:00Z',
+      ['primary'],
+    );
+    expect(offlineEvents).toHaveLength(1);
+    expect(offlineEvents[0]?.title).toBe('אירוע זמין אופליין');
+    expect(svc.getSyncState().is_using_cache).toBe(true);
+    expect(svc.getSyncState().error_message).toBeNull();
+  });
 });

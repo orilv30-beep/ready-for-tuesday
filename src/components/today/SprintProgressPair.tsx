@@ -31,7 +31,7 @@ export function SprintProgressPair({ progress }: SprintProgressPairProps) {
                 {progress.must_percent}%
               </span>
             </p>
-            <p className="text-[11px] sm:text-xs text-[#8C7D70] leading-tight mt-0.5">
+            <p className="text-xs text-[#8C7D70] leading-tight mt-0.5">
               (<span dir="ltr" className="tabular-nums">{progress.must_done}/{progress.must_total}</span> משימות)
             </p>
           </div>
@@ -60,7 +60,7 @@ export function SprintProgressPair({ progress }: SprintProgressPairProps) {
                 {progress.buffer_percent}%
               </span>
             </p>
-            <p className="text-[11px] sm:text-xs text-[#8C7D70] leading-tight mt-0.5">
+            <p className="text-xs text-[#8C7D70] leading-tight mt-0.5">
               (<span dir="ltr" className="tabular-nums">{progress.buffer_done}/{progress.buffer_total}</span> משימות)
             </p>
           </div>

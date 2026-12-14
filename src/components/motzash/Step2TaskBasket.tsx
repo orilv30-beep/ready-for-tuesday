@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/AsyncStateView';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
 import { CapacityCheckCard } from './CapacityCheckCard';
 
@@ -56,13 +57,14 @@ export function Step2TaskBasket({
         {groupTasks.map((task) => {
           const checked = selectedSet.has(task.id);
           return (
-            <label key={task.id} className={['flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3 py-2 cursor-pointer transition-colors', checked ? 'border-[#C49A6C] bg-[#FAF6F0]' : 'border-[#E2D6C5] bg-white hover:bg-[#FAF6F0]/60'].join(' ')}>
+            <label key={task.id} className={['flex min-h-11 flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3 py-2 cursor-pointer transition-colors', checked ? 'border-[#C49A6C] bg-[#FAF6F0]' : 'border-[#E2D6C5] bg-white hover:bg-[#FAF6F0]/60'].join(' ')}>
               <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                 <input type="checkbox" checked={checked} onChange={() => onToggleTask(task.id)} className="mt-0.5 sm:mt-0 h-4 w-4 rounded accent-[#6B4423] cursor-pointer shrink-0" />
                 <span className="text-xs sm:text-sm font-medium text-[#2E241C] leading-snug">{task.title}</span>
               </div>
               <div className="flex items-center justify-end gap-1.5 shrink-0">
-                <span className="text-[11px] text-[#8C7D70] whitespace-nowrap">
+                {task.is_sample && <SampleBadge />}
+                <span className="text-xs text-[#8C7D70] whitespace-nowrap">
                   <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">{task.estimated_minutes}</span> דק&apos;
                 </span>
                 <HatBadge hat={task.hat} size="sm" showIcon={false} />

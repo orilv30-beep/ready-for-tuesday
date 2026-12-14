@@ -12,22 +12,36 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  cloneDefaultNotificationSettings,
+  cloneWeeklySchedule,
   DEFAULT_SETTINGS,
   ERRANDS_CAP_MAX,
   ERRANDS_CAP_MIN,
   SPRINT_CALENDAR_NAME,
 } from '../../lib/constants';
-import { formatRelativeSyncTimeHebrew } from '../../lib/dateUtils';
+import {
+  formatLastUpdatedHebrew,
+  formatRelativeSyncTimeHebrew,
+} from '../../lib/dateUtils';
 import {
   hasPartnerPassword,
   verifyNightGuardPassword,
 } from '../../lib/nightGuardCrypto';
 import { validateNightGuardSettings } from '../../lib/nightGuardEngine';
+import { validateWeeklySchedule } from '../../lib/scheduleEngine';
 import { isValidGoogleClientId } from '../../services/googleCalendarService';
 import { useSprint } from '../../store/SprintContext';
-import type { NightGuardSettings } from '../../types';
+import type {
+  NightGuardSettings,
+  NotificationSettings,
+  WeeklySchedule,
+} from '../../types';
+import { BackupSettingsSection } from '../settings/BackupSettingsSection';
+import { NotificationsSettingsSection } from '../settings/NotificationsSettingsSection';
+import { WeeklyScheduleEditor } from '../settings/WeeklyScheduleEditor';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
+import { ClearSampleDataModal } from './ClearSampleDataModal';
 import { NightGuardSettingsSection } from './NightGuardSettingsSection';
 
 export interface SettingsModalProps {
@@ -51,6 +65,7 @@ export function SettingsModal({
   initialFocus = 'general',
 }: SettingsModalProps) {
   const {
+    asyncState,
     settings,
     calendarSync,
     isGoogleCalendarConfigured,
@@ -59,16 +74,19 @@ export function SettingsModal({
     userCalendars,
     actionError,
     clearActionError,
-    storageMode,
     updateSettings,
     updateNightGuardSettings,
     syncNightGuardCalendarReminder,
     removeNightGuardCalendarReminder,
     saveGoogleClientId,
     connectGoogleCalendar,
+    reconnectGoogleCalendar,
     disconnectGoogleCalendar,
     syncGoogleCalendar,
     loadExampleSprint,
+    hasSampleData,
+    clearSampleData,
+    importBackup,
     resetAllData,
   } = useSprint();
 
@@ -80,14 +98,8 @@ export function SettingsModal({
   const [morningEnd, setMorningEnd] = useState(settings.morning_peak_end);
   const [afternoonEnd, setAfternoonEnd] = useState(settings.afternoon_end);
   const [errandsCap, setErrandsCap] = useState(settings.daily_home_errands_cap_minutes);
-  const [midweekWorkStart, setMidweekWorkStart] = useState(
-    settings.midweek_work_start ?? DEFAULT_SETTINGS.midweek_work_start ?? '08:00',
-  );
-  const [midweekPickupTime, setMidweekPickupTime] = useState(
-    settings.midweek_pickup_time ?? DEFAULT_SETTINGS.midweek_pickup_time ?? '15:30',
-  );
-  const [midweekFridayEnd, setMidweekFridayEnd] = useState(
-    settings.midweek_friday_end ?? DEFAULT_SETTINGS.midweek_friday_end ?? '12:30',
+  const [weeklyScheduleDraft, setWeeklyScheduleDraft] = useState<WeeklySchedule>(
+    () => cloneWeeklySchedule(settings.weekly_schedule),
   );
   const [midweekMinPocket, setMidweekMinPocket] = useState(
     settings.midweek_min_pocket_minutes ?? DEFAULT_SETTINGS.midweek_min_pocket_minutes ?? 20,
@@ -96,8 +108,14 @@ export function SettingsModal({
   const [nightGuardDraft, setNightGuardDraft] = useState<NightGuardSettings>(() =>
     cloneNightGuard(settings.night_guard),
   );
+  const [notificationsDraft, setNotificationsDraft] =
+    useState<NotificationSettings>(() => ({
+      ...cloneDefaultNotificationSettings(),
+      ...settings.notifications,
+    }));
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [clearSampleModalOpen, setClearSampleModalOpen] = useState(false);
   const [resetPasswordInput, setResetPasswordInput] = useState('');
   const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -128,22 +146,19 @@ export function SettingsModal({
     setMorningEnd(settings.morning_peak_end);
     setAfternoonEnd(settings.afternoon_end);
     setErrandsCap(settings.daily_home_errands_cap_minutes);
-    setMidweekWorkStart(
-      settings.midweek_work_start ?? DEFAULT_SETTINGS.midweek_work_start ?? '08:00',
-    );
-    setMidweekPickupTime(
-      settings.midweek_pickup_time ?? DEFAULT_SETTINGS.midweek_pickup_time ?? '15:30',
-    );
-    setMidweekFridayEnd(
-      settings.midweek_friday_end ?? DEFAULT_SETTINGS.midweek_friday_end ?? '12:30',
-    );
+    setWeeklyScheduleDraft(cloneWeeklySchedule(settings.weekly_schedule));
     setMidweekMinPocket(
       settings.midweek_min_pocket_minutes ?? DEFAULT_SETTINGS.midweek_min_pocket_minutes ?? 20,
     );
     setShortcutUrl(settings.os_focus_shortcut_url ?? '');
     setNightGuardDraft(cloneNightGuard(settings.night_guard));
+    setNotificationsDraft({
+      ...cloneDefaultNotificationSettings(),
+      ...settings.notifications,
+    });
     setFormError(null);
     setConfirmReset(false);
+    setClearSampleModalOpen(false);
     setResetPasswordInput('');
     setResetPasswordError(null);
     setClientIdInput(googleClientId);
@@ -195,12 +210,9 @@ export function SettingsModal({
       setFormError('שעת סיום יום העבודה חייבת להיות מאוחרת או שווה לסיום חלון הבוקר.');
       return;
     }
-    if (midweekWorkStart >= midweekPickupTime) {
-      setFormError('שעת האיסוף בשאר השבוע חייבת להיות מאוחרת משעת תחילת יום העבודה.');
-      return;
-    }
-    if (midweekWorkStart >= midweekFridayEnd) {
-      setFormError('שעת הסיום ביום שישי חייבת להיות מאוחרת משעת תחילת יום העבודה.');
+    const scheduleError = validateWeeklySchedule(weeklyScheduleDraft);
+    if (scheduleError) {
+      setFormError(scheduleError);
       return;
     }
     const nightError = validateNightGuardSettings(nightGuardDraft);
@@ -217,12 +229,11 @@ export function SettingsModal({
         morning_peak_end: morningEnd,
         afternoon_end: afternoonEnd,
         daily_home_errands_cap_minutes: clampedCap,
-        midweek_work_start: midweekWorkStart,
-        midweek_pickup_time: midweekPickupTime,
-        midweek_friday_end: midweekFridayEnd,
+        weekly_schedule: weeklyScheduleDraft,
         midweek_min_pocket_minutes: clampedMidweekMin,
         os_focus_shortcut_url: shortcutUrl.trim(),
         night_guard: nightGuardDraft,
+        notifications: notificationsDraft,
       });
       onClose();
     } finally {
@@ -302,12 +313,21 @@ export function SettingsModal({
     }
   };
 
+  const handleNotificationsChange = (next: NotificationSettings) => {
+    setNotificationsDraft(next);
+    void updateSettings({ notifications: next });
+  };
+
   const handleDirectConnect = async () => {
     clearActionError();
     setClientIdFeedback(null);
     setConnecting(true);
     try {
-      await connectGoogleCalendar();
+      if (calendarSync.status === 'needs_reconnect') {
+        await reconnectGoogleCalendar();
+      } else {
+        await connectGoogleCalendar();
+      }
     } finally {
       setConnecting(false);
     }
@@ -399,33 +419,33 @@ export function SettingsModal({
           <h3 className="text-sm font-bold text-[#2E241C]">חלונות אנרגיה ותקרת סידורים</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
             <label className="block space-y-1 min-w-0">
-              <span className="block text-[11px] font-medium text-[#5E5045]">תחילת בוקר</span>
+              <span className="block text-xs font-medium text-[#5E5045]">תחילת בוקר</span>
               <input
                 type="time"
                 dir="ltr"
                 value={morningStart}
                 onChange={(e) => setMorningStart(e.target.value)}
-                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
+                className="w-full min-w-0 max-w-full h-11 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
               />
             </label>
             <label className="block space-y-1 min-w-0">
-              <span className="block text-[11px] font-medium text-[#5E5045]">סיום בוקר</span>
+              <span className="block text-xs font-medium text-[#5E5045]">סיום בוקר</span>
               <input
                 type="time"
                 dir="ltr"
                 value={morningEnd}
                 onChange={(e) => setMorningEnd(e.target.value)}
-                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
+                className="w-full min-w-0 max-w-full h-11 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
               />
             </label>
             <label className="block space-y-1 min-w-0">
-              <span className="block text-[11px] font-medium text-[#5E5045]">סיום יום</span>
+              <span className="block text-xs font-medium text-[#5E5045]">סיום יום</span>
               <input
                 type="time"
                 dir="ltr"
                 value={afternoonEnd}
                 onChange={(e) => setAfternoonEnd(e.target.value)}
-                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
+                className="w-full min-w-0 max-w-full h-11 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
               />
             </label>
           </div>
@@ -451,60 +471,13 @@ export function SettingsModal({
             />
           </label>
 
-          <div className="space-y-2 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0]/70 p-2.5">
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-[#2E241C]">
-                חלונות יום בהמשך השבוע (שלישי–שישי)
-              </p>
-              <p className="text-[11px] text-[#78685A]">
-                זמני העבודה הפנויים מזוהים רק בשעות היום; שעות הערב אחרי האיסוף נשמרות פנויות.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 items-end">
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">תחילת יום (ג׳–ו׳)</span>
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={midweekWorkStart}
-                  onChange={(e) => setMidweekWorkStart(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">שעת איסוף / סוף יום</span>
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={midweekPickupTime}
-                  onChange={(e) => setMidweekPickupTime(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">שישי עד</span>
-                <input
-                  type="time"
-                  dir="ltr"
-                  value={midweekFridayEnd}
-                  onChange={(e) => setMidweekFridayEnd(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1 min-w-0">
-                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">חלון מינימלי (דק׳)</span>
-                <input
-                  type="number"
-                  dir="ltr"
-                  min={10}
-                  max={90}
-                  step={5}
-                  value={midweekMinPocket}
-                  onChange={(e) => setMidweekMinPocket(Number(e.target.value))}
-                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
-                />
-              </label>
-            </div>
+          <div className="rounded-lg border border-[#E2D6C5] bg-[#FAF6F0]/70 p-2.5">
+            <WeeklyScheduleEditor
+              schedule={weeklyScheduleDraft}
+              onChange={setWeeklyScheduleDraft}
+              minPocketMinutes={midweekMinPocket}
+              onMinPocketMinutesChange={setMidweekMinPocket}
+            />
           </div>
 
           <label className="block space-y-1 pt-1">
@@ -548,30 +521,37 @@ export function SettingsModal({
               <span>חיבור Google Calendar</span>
             </div>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                 calendarSync.status === 'synced'
                   ? 'bg-[#EEF4E8] text-[#4A6B42]'
-                  : calendarSync.status === 'error'
-                    ? 'bg-[#FDF2F0] text-[#B44332]'
-                    : !isGoogleCalendarConfigured
-                      ? 'bg-[#FDF6EC] text-[#6B4423]'
-                      : 'bg-[#F4EFE6] text-[#5E5045]'
+                  : calendarSync.status === 'needs_reconnect'
+                    ? 'bg-[#FBF4EA] text-[#9E5A1E]'
+                    : calendarSync.status === 'error'
+                      ? 'bg-[#FDF2F0] text-[#B44332]'
+                      : !isGoogleCalendarConfigured
+                        ? 'bg-[#FDF6EC] text-[#6B4423]'
+                        : 'bg-[#F4EFE6] text-[#5E5045]'
               }`}
             >
               {calendarSync.status === 'synced'
                 ? 'מחובר ומסונכרן'
                 : calendarSync.status === 'syncing'
                   ? 'מסנכרן...'
-                  : calendarSync.status === 'error'
-                    ? 'שגיאה'
-                    : !isGoogleCalendarConfigured
-                      ? 'ממתין להגדרה'
-                      : 'לא מחובר'}
+                  : calendarSync.status === 'needs_reconnect'
+                    ? 'נדרש חיבור מחדש'
+                    : calendarSync.status === 'error'
+                      ? 'שגיאה'
+                      : !isGoogleCalendarConfigured
+                        ? 'ממתין להגדרה'
+                        : 'לא מחובר'}
             </span>
           </div>
 
           <p className="text-xs text-[#8C7D70]">
-            מצב סנכרון: {formatRelativeSyncTimeHebrew(calendarSync.last_synced_at)}
+            {calendarSync.status === 'needs_reconnect' || calendarSync.is_using_cache
+              ? formatLastUpdatedHebrew(calendarSync.last_synced_at) ||
+                `מצב סנכרון: ${formatRelativeSyncTimeHebrew(calendarSync.last_synced_at)}`
+              : `מצב סנכרון: ${formatRelativeSyncTimeHebrew(calendarSync.last_synced_at)}`}
           </p>
 
           {displayedCalendarError && (
@@ -619,7 +599,7 @@ export function SettingsModal({
                       return (
                         <label
                           key={cal.id}
-                          className="flex min-h-[34px] items-center gap-2 rounded-md px-2 py-1 text-xs text-[#2E241C] hover:bg-white cursor-pointer"
+                          className="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-[#2E241C] hover:bg-white cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -667,8 +647,26 @@ export function SettingsModal({
                   loading={connecting}
                   onClick={() => void handleDirectConnect()}
                 >
-                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>חבר Google Calendar</span>
+                  {calendarSync.status === 'needs_reconnect' ? (
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {calendarSync.status === 'needs_reconnect'
+                      ? 'התחבר מחדש ליומן'
+                      : 'חבר Google Calendar'}
+                  </span>
+                </Button>
+              )}
+
+              {calendarSync.status === 'needs_reconnect' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => disconnectGoogleCalendar()}
+                >
+                  נתק יומן
                 </Button>
               )}
 
@@ -696,7 +694,7 @@ export function SettingsModal({
                   מזהה לקוח Google OAuth (Client ID)
                 </span>
                 {googleClientIdSource === 'env' && (
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#5E5045] border border-[#E2D6C5]">
+                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-[#5E5045] border border-[#E2D6C5]">
                     מוגדר מהשרת (ניתן לדרוס מקומית)
                   </span>
                 )}
@@ -704,7 +702,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     onClick={handleClearCustomClientId}
-                    className="text-[11px] font-medium text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[#8C7D70] hover:bg-white hover:text-[#B44332] cursor-pointer"
                   >
                     נקה
                   </button>
@@ -726,7 +724,7 @@ export function SettingsModal({
 
               {trimmedClientInput.length > 0 &&
                 !isValidGoogleClientId(trimmedClientInput) && (
-                  <p className="text-[11px] text-[#B44332]">
+                  <p className="text-xs text-[#B44332]">
                     המזהה צריך להסתיים ב-<span dir="ltr">.apps.googleusercontent.com</span>
                   </p>
                 )}
@@ -755,7 +753,7 @@ export function SettingsModal({
                   type="button"
                   aria-expanded={guideOpen}
                   onClick={() => setGuideOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between text-xs font-bold text-[#6B4423] cursor-pointer"
+                  className="flex w-full min-h-11 items-center justify-between text-xs font-bold text-[#6B4423] cursor-pointer"
                 >
                   <span>מדריך הגדרה מהיר (2 דקות)</span>
                   {guideOpen ? (
@@ -770,7 +768,7 @@ export function SettingsModal({
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2D6C5] bg-white px-2.5 py-1.5">
                       <code
                         dir="ltr"
-                        className="text-[11px] font-medium text-[#2E241C] break-all"
+                        className="text-xs font-medium text-[#2E241C] break-all"
                       >
                         {currentOrigin}
                       </code>
@@ -798,7 +796,7 @@ export function SettingsModal({
                           href="https://console.cloud.google.com/apis/credentials"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#6B4423] underline underline-offset-2"
+                          className="inline-flex min-h-11 items-center gap-1 -my-2.5 py-2.5 px-1 font-semibold text-[#6B4423] underline underline-offset-2"
                         >
                           <span>Google Cloud Console</span>
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -806,7 +804,7 @@ export function SettingsModal({
                         , צור פרויקט והפעל את <strong>Google Calendar API</strong> תחת{' '}
                         <code
                           dir="ltr"
-                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-xs"
                         >
                           APIs &amp; Services → Library
                         </code>
@@ -816,21 +814,21 @@ export function SettingsModal({
                         תחת{' '}
                         <code
                           dir="ltr"
-                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-xs"
                         >
                           Google Auth platform → Audience
                         </code>{' '}
                         (או{' '}
                         <code
                           dir="ltr"
-                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-xs"
                         >
                           OAuth consent screen
                         </code>
                         ), בחר{' '}
                         <code
                           dir="ltr"
-                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-xs"
                         >
                           External
                         </code>{' '}
@@ -840,7 +838,7 @@ export function SettingsModal({
                         תחת{' '}
                         <code
                           dir="ltr"
-                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-xs"
                         >
                           Credentials → Create Credentials → OAuth client ID
                         </code>
@@ -851,7 +849,7 @@ export function SettingsModal({
                         העתק את ה-<strong>Client ID</strong> (מסתיים ב-
                         <code
                           dir="ltr"
-                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-xs"
                         >
                           .apps.googleusercontent.com
                         </code>
@@ -865,14 +863,49 @@ export function SettingsModal({
           )}
         </section>
 
+        <section className="rounded-xl border border-[#E2D6C5] bg-white p-3.5">
+          <NotificationsSettingsSection
+            draft={notificationsDraft}
+            weeklySchedule={weeklyScheduleDraft}
+            nightGuard={nightGuardDraft}
+            onChange={handleNotificationsChange}
+          />
+        </section>
+
+        <section className="rounded-xl border border-[#E2D6C5] bg-white p-3.5">
+          <BackupSettingsSection
+            snapshot={asyncState.data}
+            onImportBackup={async (payload) => {
+              await importBackup(payload);
+              const imported = payload.snapshot.settings;
+              setMorningStart(imported.morning_peak_start);
+              setMorningEnd(imported.morning_peak_end);
+              setAfternoonEnd(imported.afternoon_end);
+              setErrandsCap(imported.daily_home_errands_cap_minutes);
+              setWeeklyScheduleDraft(cloneWeeklySchedule(imported.weekly_schedule));
+              setMidweekMinPocket(
+                imported.midweek_min_pocket_minutes ??
+                  DEFAULT_SETTINGS.midweek_min_pocket_minutes ??
+                  20,
+              );
+              setShortcutUrl(imported.os_focus_shortcut_url ?? '');
+              setNightGuardDraft(cloneNightGuard(imported.night_guard));
+              setNotificationsDraft({
+                ...cloneDefaultNotificationSettings(),
+                ...imported.notifications,
+              });
+            }}
+          />
+        </section>
+
         <section className="space-y-2.5 rounded-xl border border-[#E2D6C5] bg-white p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold text-[#2E241C]">
               <Database className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
               <span>ניהול נתונים ואחסון</span>
             </div>
-            <span className="text-[11px] text-[#8C7D70]">
-              {storageMode === 'supabase' ? 'ענן (Supabase)' : 'אחסון מקומי בדפדפן'}
+            <span className="text-xs text-[#8C7D70]">
+              אחסון מקומי בדפדפן
             </span>
           </div>
 
@@ -889,6 +922,16 @@ export function SettingsModal({
               <span>טען ספרינט לדוגמה</span>
             </Button>
 
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!hasSampleData}
+              onClick={() => setClearSampleModalOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5 text-[#7A541F]" aria-hidden="true" />
+              <span>נקה נתוני דוגמה</span>
+            </Button>
+
             {!confirmReset ? (
               <Button variant="ghost" size="sm" onClick={() => setConfirmReset(true)}>
                 <Trash2 className="h-3.5 w-3.5 text-[#B44332]" aria-hidden="true" />
@@ -898,7 +941,7 @@ export function SettingsModal({
               <div className="w-full space-y-2 rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] p-2.5">
                 {hasPartnerPassword(settings.night_guard) && (
                   <div className="space-y-1.5">
-                    <p className="text-[11px] font-medium text-[#8E2F21]">
+                    <p className="text-xs font-medium text-[#8E2F21]">
                       איפוס הנתונים דורש סיסמת שותף כדי למנוע עקיפה של שומר הלילה:
                     </p>
                     <input
@@ -914,7 +957,7 @@ export function SettingsModal({
                       className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E5B8B0] bg-white px-2.5 text-xs text-[#2E241C]"
                     />
                     {resetPasswordError && (
-                      <p role="alert" className="text-[11px] font-medium text-[#8E2F21]">
+                      <p role="alert" className="text-xs font-medium text-[#8E2F21]">
                         {resetPasswordError}
                       </p>
                     )}
@@ -962,6 +1005,12 @@ export function SettingsModal({
           </div>
         </section>
       </div>
+
+      <ClearSampleDataModal
+        isOpen={clearSampleModalOpen}
+        onClose={() => setClearSampleModalOpen(false)}
+        onConfirm={clearSampleData}
+      />
     </Modal>
   );
 }

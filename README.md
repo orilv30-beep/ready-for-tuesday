@@ -2,7 +2,7 @@
 
 מנוע ספרינט שבועי לניהול זמן, מיקוד ומניעת דחיינות — מותאם במיוחד לימי העבודה החופשיים (מוצאי שבת ועד שני בערב) כדי להגיע ליום שלישי רגוע ומוכן.
 
-האפליקציה בנויה כ-Web App / PWA בגישת **Mobile-First** (עם Split View בדסקטופ), בעברית מלאה (`dir="rtl"`), בשפה עיצובית חמה ונורדית (**Warm / Nordic**) עם אינטגרציה דו-כיוונית אופציונלית ל-Google Calendar ושמירה מקומית מלאה (`localStorage`) או בענן (`Supabase`).
+האפליקציה בנויה כ-Web App / PWA בגישת **Mobile-First** (עם Split View בדסקטופ), בעברית מלאה (`dir="rtl"`), בשפה עיצובית חמה ונורדית (**Warm / Nordic**) עם אינטגרציה דו-כיוונית אופציונלית ל-Google Calendar ושמירה מקומית מלאה (`localStorage`) כולל גיבוי ושחזור לקובץ JSON.
 
 ---
 
@@ -61,22 +61,13 @@ npm run preview
 ## הגדרת משתני סביבה (`.env`)
 
 בהפעלה ראשונה האפליקציה פועלת מיד במצב מקומי נקי (`localStorage`), ללא צורך בשום מפתח API.
-כדי להפעיל שמירה בענן או סנכרון חי מול Google Calendar, העתק את `.env.example` לקובץ `.env` ומלא את המשתנים הרלוונטיים:
+כדי להפעיל סנכרון חי מול Google Calendar, העתק את `.env.example` לקובץ `.env` ומלא את המשתנה הרלוונטי (או הזן אותו ישירות במסך ההגדרות):
 
 ```bash
 cp .env.example .env
 ```
 
-### 1. חיבור אופציונלי ל-Supabase (שמירה בענן ואימות)
-1. צור פרויקט חדש ב-Supabase והפעל Email/OAuth Auth לפי הצורך.
-2. הרץ את קובץ הסכמה [supabase/schema.sql](supabase/schema.sql) מתוך ה-SQL Editor של Supabase. הקובץ יוצר את כל 7 הטבלאות (`user_settings`, `weekly_sprints`, `tasks`, `recurring_templates`, `parking_lot_items`, `focus_sessions`, `external_calendar_events`) עם אכיפת Row Level Security (`auth.uid() = user_id`).
-3. הגדר ב-`.env`:
-   - `VITE_SUPABASE_URL` — כתובת הפרויקט ב-Supabase.
-   - `VITE_SUPABASE_ANON_KEY` — המפתח הציבורי (`anon key`).
-
-כאשר מוגדר חיבור Supabase והמשתמש מאומת, שכבת הנתונים (`src/services/repository.ts`) עוברת אוטומטית ל-`SupabaseRepository`; אחרת נעשה שימוש ב-`LocalStorageRepository`.
-
-### 2. חיבור אופציונלי ל-Google Calendar (OAuth 2.0)
+### חיבור אופציונלי ל-Google Calendar (OAuth 2.0)
 1. ב-Google Cloud Console, הפעל את **Google Calendar API** וצור **OAuth 2.0 Client ID** מסוג Web Application (עם הרשאת המקור המקומי שלך ב-Authorized JavaScript origins).
 2. הגדר ב-`.env`:
    - `VITE_GOOGLE_CLIENT_ID` — מזהה הלקוח (Client ID).

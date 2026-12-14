@@ -87,12 +87,12 @@ export function NightGuardCard({
                 שומר לילה
               </h3>
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusBadgeClass}`}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass}`}
               >
                 {statusBadgeText}
               </span>
               {partnerLocked && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-0.5 text-[11px] font-medium text-[#6B4423]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-0.5 text-xs font-medium text-[#6B4423]">
                   <Lock className="h-3 w-3" aria-hidden="true" />
                   <span>מוגן בסיסמה</span>
                 </span>
@@ -139,7 +139,7 @@ export function NightGuardCard({
             <button
               type="button"
               onClick={() => void onCancelOverride()}
-              className="font-semibold text-[#6B4423] hover:underline cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2.5 font-semibold text-[#6B4423] hover:bg-[#F5E8C7] cursor-pointer"
             >
               הפעל נעילה מחדש
             </button>
@@ -166,10 +166,10 @@ export function NightGuardCard({
               <div
                 key={cell.date_iso}
                 title={`${cell.short_label} (${cell.date_iso})`}
-                className={`flex flex-col items-center justify-center h-11 w-9 sm:w-10 rounded-xl border text-[11px] font-semibold ${cellStyle}`}
+                className={`flex flex-col items-center justify-center min-h-12 min-w-[2.5rem] sm:w-11 rounded-xl border text-xs font-semibold ${cellStyle}`}
               >
                 <span>{cell.short_label}</span>
-                <span className="mt-0.5 text-[10px] leading-none">
+                <span className="mt-0.5 text-xs leading-none">
                   {logStatus === 'on_time' ? (
                     <Check className="h-3 w-3" aria-hidden="true" />
                   ) : logStatus === 'minor_slip' || logStatus === 'late_night' ? (
@@ -193,7 +193,7 @@ export function NightGuardCard({
             </span>
           </p>
           {summary.top_trigger && (
-            <p className="text-[11px] text-[#8C7D70]">
+            <p className="text-xs text-[#8C7D70]">
               טריגר חוזר:{' '}
               <span className="font-semibold text-[#A65E3E]">
                 {NIGHT_SLIP_TRIGGER_LABELS[summary.top_trigger.trigger]}
@@ -206,7 +206,7 @@ export function NightGuardCard({
             </p>
           )}
           {todayLog && (
-            <p className="text-[11px] font-medium text-[#4A6B42]">
+            <p className="text-xs font-medium text-[#4A6B42]">
               הערב כבר תועד
             </p>
           )}

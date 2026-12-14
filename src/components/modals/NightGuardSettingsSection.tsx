@@ -286,7 +286,7 @@ export function NightGuardSettingsSection({
         </div>
         {hasSavedPassword && (
           <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
               isUnlocked
                 ? 'border-[#C5D4BC] bg-[#EEF4E8] text-[#4A6B42]'
                 : 'border-[#E8D2A6] bg-[#FDF6EC] text-[#6B4423]'
@@ -324,7 +324,7 @@ export function NightGuardSettingsSection({
 
         {!hasSavedPassword && !hasDraftPassword ? (
           <div className="space-y-2.5">
-            <p className="text-[11px] text-[#5E5045] leading-relaxed">
+            <p className="text-xs text-[#5E5045] leading-relaxed">
               תן לאשתך להקליד כאן סיסמה שרק היא יודעת. בלעדיה אי אפשר יהיה לכבות את שומר הלילה, לשנות שעות, לאפס נתונים או להסיר את מנעול ה-Mac — ובמקרה חירום היא תוכל לשחרר את המחשב תוך שניות.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -386,7 +386,7 @@ export function NightGuardSettingsSection({
           </div>
         ) : controlsLocked ? (
           <div className="space-y-2">
-            <p className="text-[11px] text-[#5E5045] leading-relaxed">
+            <p className="text-xs text-[#5E5045] leading-relaxed">
               הגדרות שומר הלילה נעולות כדי למנוע עקיפה עצמית. לעריכה, הסרה או שינוי שעות יש להזין את סיסמת השותף:
             </p>
             {unlockError && (
@@ -420,7 +420,7 @@ export function NightGuardSettingsSection({
                 type="button"
                 variant="primary"
                 size="sm"
-                className="h-10 sm:h-9 shrink-0"
+                className="min-h-11 sm:h-9 shrink-0"
                 onClick={handleUnlockEditing}
               >
                 <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -526,7 +526,7 @@ export function NightGuardSettingsSection({
                   disabled={controlsLocked}
                   aria-pressed={active}
                   onClick={() => toggleDay(day)}
-                  className={`h-9 min-w-[40px] rounded-xl border px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-11 min-w-11 rounded-xl border px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'border-[#6B4423] bg-[#6B4423] text-white'
                       : 'border-[#E2D6C5] bg-[#FAF6F0] text-[#5E5045] hover:bg-[#F4EFE6]'
@@ -541,7 +541,7 @@ export function NightGuardSettingsSection({
 
         <div className="grid grid-cols-2 gap-2.5 items-end">
           <label className="block space-y-1 min-w-0">
-            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
+            <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               התראת נחיתה
             </span>
             <input
@@ -556,7 +556,7 @@ export function NightGuardSettingsSection({
             />
           </label>
           <label className="block space-y-1 min-w-0">
-            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
+            <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               נעילת Safari
             </span>
             <input
@@ -569,7 +569,7 @@ export function NightGuardSettingsSection({
             />
           </label>
           <label className="block space-y-1 min-w-0">
-            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
+            <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               הרדמת Mac
             </span>
             <input
@@ -584,7 +584,7 @@ export function NightGuardSettingsSection({
             />
           </label>
           <label className="block space-y-1 min-w-0">
-            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
+            <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               פתיחה בבוקר
             </span>
             <input
@@ -599,7 +599,7 @@ export function NightGuardSettingsSection({
             />
           </label>
           <label className="block space-y-1 col-span-2 min-w-0">
-            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
+            <span className="block text-xs font-medium text-[#5E5045] leading-snug">
               מרווח חזרה להרדמה (דק&apos;)
             </span>
             <input
@@ -629,7 +629,7 @@ export function NightGuardSettingsSection({
             {draft.blocked_domains.map((domain) => (
               <span
                 key={domain}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1 text-xs text-[#2E241C]"
+                className="inline-flex max-w-full min-h-11 items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] ps-3 pe-0.5 text-xs text-[#2E241C]"
               >
                 <span dir="ltr" className="break-all">
                   {domain}
@@ -639,9 +639,9 @@ export function NightGuardSettingsSection({
                   disabled={controlsLocked}
                   onClick={() => handleRemoveDomain(domain)}
                   aria-label={`הסר ${domain}`}
-                  className="shrink-0 text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer"
                 >
-                  <X className="h-3 w-3" aria-hidden="true" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </span>
             ))}
@@ -680,7 +680,7 @@ export function NightGuardSettingsSection({
             {draft.blocked_apps.map((appName) => (
               <span
                 key={appName}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1 text-xs text-[#2E241C]"
+                className="inline-flex max-w-full min-h-11 items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] ps-3 pe-0.5 text-xs text-[#2E241C]"
               >
                 <span dir="ltr" className="break-all">
                   {appName}
@@ -690,9 +690,9 @@ export function NightGuardSettingsSection({
                   disabled={controlsLocked}
                   onClick={() => handleRemoveApp(appName)}
                   aria-label={`הסר ${appName}`}
-                  className="shrink-0 text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#8C7D70] hover:bg-[#FDF2F0] hover:text-[#B44332] transition-colors cursor-pointer"
                 >
-                  <X className="h-3 w-3" aria-hidden="true" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </span>
             ))}
@@ -750,7 +750,7 @@ export function NightGuardSettingsSection({
               תזכורות Push דרך Google Calendar
             </span>
             {draft.google_calendar_event_id && (
-              <span className="rounded-full bg-[#EEF4E8] px-2 py-0.5 text-[10px] font-medium text-[#4A6B42]">
+              <span className="rounded-full bg-[#EEF4E8] px-2 py-0.5 text-xs font-medium text-[#4A6B42]">
                 מסונכרן ליומן
               </span>
             )}
@@ -787,7 +787,7 @@ export function NightGuardSettingsSection({
               )}
             </div>
           ) : (
-            <p className="text-[11px] text-[#8C7D70]">
+            <p className="text-xs text-[#8C7D70]">
               חבר את Google Calendar למטה כדי ליצור אירוע חוזר עם התראות Push לנייד ול-Mac.
             </p>
           )}
@@ -804,14 +804,14 @@ export function NightGuardSettingsSection({
             <p className="text-xs font-bold text-[#2E241C]">
               התקנת מנעול Mac ל-Safari ולהרדמה אוטומטית
             </p>
-            <p className="mt-0.5 text-[11px] text-[#5E5045] leading-relaxed">
+            <p className="mt-0.5 text-xs text-[#5E5045] leading-relaxed">
               יוצר אוטומציית רקע מקומית ב-Mac שמפנה טאבים של יוטיוב ב-Safari למסך הכיבוי, סוגרת נגנים/משחקים ומרדימה את המק — ומתקין את אפליקציית &quot;שחרור שומר לילה&quot; לשחרור חירום עם סיסמת השותף.
             </p>
           </div>
         </div>
 
         {passwordChangedFromSaved && (
-          <p className="rounded-lg border border-[#C49A6C] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6B4423]">
+          <p className="rounded-lg border border-[#C49A6C] bg-white px-2.5 py-1.5 text-xs font-medium text-[#6B4423]">
             הסיסמה עודכנה בטיוטה — לחץ &quot;שמור הגדרות&quot; והורד מחדש את המתקין כדי להחיל על ה-Mac.
           </p>
         )}
@@ -827,10 +827,10 @@ export function NightGuardSettingsSection({
         </Button>
 
         <div className="space-y-1.5">
-          <p className="text-[11px] font-semibold text-[#2E241C]">
+          <p className="text-xs font-semibold text-[#2E241C]">
             התקנה ב-3 צעדים:
           </p>
-          <ol className="list-decimal ps-4 space-y-1 text-[11px] text-[#5E5045] leading-relaxed">
+          <ol className="list-decimal ps-4 space-y-1 text-xs text-[#5E5045] leading-relaxed">
             <li>לחץ על &quot;הורד מתקין ל-Mac&quot; (לאחר שמירת השעות והסיסמה).</li>
             <li>פתח Terminal והדבק את פקודת ההתקנה:</li>
           </ol>
@@ -838,7 +838,7 @@ export function NightGuardSettingsSection({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2D6C5] bg-white px-2.5 py-1.5">
             <code
               dir="ltr"
-              className="text-[11px] font-medium text-[#2E241C] break-all"
+              className="text-xs font-medium text-[#2E241C] break-all"
             >
               {installCommand}
             </code>
@@ -857,21 +857,21 @@ export function NightGuardSettingsSection({
             </Button>
           </div>
 
-          <p className="text-[11px] text-[#5E5045]">
+          <p className="text-xs text-[#5E5045]">
             3. אשר ל-macOS גישת אוטומציה ל-Safari ו-System Events כשהחלון יקפוץ.
           </p>
 
           {(hasSavedPassword || hasDraftPassword) && (
             <div className="mt-2 rounded-lg border border-[#E2D6C5] bg-white p-2.5 space-y-1.5">
-              <p className="text-[11px] font-bold text-[#2E241C]">
+              <p className="text-xs font-bold text-[#2E241C]">
                 שחרור חירום על ה-Mac (במידת הצורך):
               </p>
-              <p className="text-[11px] text-[#5E5045] leading-relaxed">
+              <p className="text-xs text-[#5E5045] leading-relaxed">
                 פשוט פתחו ב-Spotlight או בתיקיית Applications את{' '}
                 <strong>שחרור שומר לילה</strong> והזינו את סיסמת השותף (ללא צורך ב-Terminal) — או הריצו:
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1">
-                <code dir="ltr" className="text-[11px] text-[#2E241C] break-all">
+                <code dir="ltr" className="text-xs text-[#2E241C] break-all">
                   {overrideCommand}
                 </code>
                 <button
@@ -879,7 +879,7 @@ export function NightGuardSettingsSection({
                   onClick={() =>
                     void handleCopyText(overrideCommand, setOverrideCmdCopied)
                   }
-                  className="text-[11px] font-medium text-[#6B4423] hover:underline cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#6B4423] hover:bg-white cursor-pointer"
                 >
                   {overrideCmdCopied ? 'הועתק' : 'העתק'}
                 </button>
@@ -887,14 +887,14 @@ export function NightGuardSettingsSection({
             </div>
           )}
 
-          <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8C7D70]">
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-[#8C7D70]">
             <span>להסרה מלאה מה-Mac (דורש סיסמה):</span>
             <button
               type="button"
               onClick={() =>
                 void handleCopyText(uninstallCommand, setUninstallCopied)
               }
-              className="inline-flex max-w-full items-center gap-1 text-start font-medium text-[#6B4423] hover:underline cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-lg px-2 py-1.5 text-start font-medium text-[#6B4423] hover:bg-white/70 cursor-pointer"
             >
               <code dir="ltr" className="break-all">
                 {uninstallCommand}
@@ -910,7 +910,7 @@ export function NightGuardSettingsSection({
           type="button"
           aria-expanded={bunkerOpen}
           onClick={() => setBunkerOpen((prev) => !prev)}
-          className="flex w-full items-center justify-between text-xs font-bold text-[#6B4423] cursor-pointer"
+          className="flex w-full min-h-11 items-center justify-between text-xs font-bold text-[#6B4423] cursor-pointer"
         >
           <span className="inline-flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -934,7 +934,7 @@ export function NightGuardSettingsSection({
                 סקריפט מקומי מוגן בסיסמה מונע הסרה או שינוי שגרה בקלות. אם תרצו שכבה מערכתית ברמת Apple/שורש, הפעילו גם:
               </p>
             </div>
-            <ul className="list-disc ps-4 space-y-1.5 text-[11px]">
+            <ul className="list-disc ps-4 space-y-1.5 text-xs">
               <li>
                 <strong>זמן מסך מובנה של macOS (Screen Time):</strong> בהגדרות המערכת ← זמן מסך ← השבתה (Downtime) מ-
                 <span dir="ltr" className="tabular-nums">

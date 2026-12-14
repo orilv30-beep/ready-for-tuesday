@@ -36,7 +36,7 @@ export function FocusParkingLot({
           <span>מגרסת מחשבות</span>
         </div>
         {capturedCount > 0 && (
-          <span className="rounded-full bg-[#EFE6D5] px-2 py-0.5 text-[11px] font-medium text-[#7D6548]">
+          <span className="rounded-full bg-[#EFE6D5] px-2 py-0.5 text-xs font-medium text-[#7D6548]">
             <span dir="ltr" className="tabular-nums">
               {capturedCount}
             </span>{' '}
@@ -68,7 +68,7 @@ export function FocusParkingLot({
         </Button>
       </form>
 
-      <p className="text-[11px] text-[#8C7D70]">
+      <p className="text-xs text-[#8C7D70]">
         {justSaved ? (
           <span className="font-medium text-[#4A6B42]">
             נשמר! הראש פנוי להמשיך במשימה הנוכחית.

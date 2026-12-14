@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatHebrewFullDate, getSprintDayDateIso, getTodaySprintDayKey } from './lib/dateUtils';
 import { useNightGuardStatus } from './hooks/useNightGuardStatus';
+import { useNotificationScheduler } from './hooks/useNotificationScheduler';
 import { SprintProvider, useSprint } from './store/SprintContext';
 import type { AppTab } from './types';
 import { BacklogView } from './components/backlog/BacklogView';
@@ -27,6 +28,7 @@ function AppShell() {
     addParkingLotItem,
   } = useSprint();
   const nightGuard = useNightGuardStatus();
+  useNotificationScheduler(settings);
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusSection, setSettingsFocusSection] = useState<

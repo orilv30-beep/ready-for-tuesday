@@ -80,7 +80,7 @@ export function HatBadge({
   }
 
   const sizeClass =
-    size === 'md' ? 'px-3 py-1 text-xs gap-1.5' : 'px-2.5 py-0.5 text-[11px] gap-1';
+    size === 'md' ? 'px-3 py-1 text-xs gap-1.5' : 'px-2.5 py-0.5 text-xs gap-1';
   const iconSizeClass = size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3';
 
   return (

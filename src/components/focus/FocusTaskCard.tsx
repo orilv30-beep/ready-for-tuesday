@@ -26,7 +26,7 @@ export function FocusTaskCard({
         type="button"
         onClick={onToggleFirstStep}
         className={[
-          'flex w-full items-start gap-2.5 rounded-xl border p-3 text-start transition-colors cursor-pointer',
+          'flex w-full min-h-11 items-start gap-2.5 rounded-xl border p-3 text-start transition-colors cursor-pointer',
           firstStepDone
             ? 'border-[#C5D4BC] bg-[#F2F6EE]'
             : 'border-[#E2D6C5] bg-[#FAF6F0] hover:bg-[#F4EFE6]',

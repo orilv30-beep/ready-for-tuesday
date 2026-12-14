@@ -178,7 +178,7 @@ export function ErrorBanner({
             type="button"
             onClick={onDismiss}
             aria-label="סגור הודעת שגיאה"
-            className="rounded-lg p-1.5 text-[#8E2F21] hover:bg-[#F5DDD9] transition-colors cursor-pointer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#8E2F21] hover:bg-[#F5DDD9] transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ErrorBanner } from '../ui/AsyncStateView';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 interface Step3AnchorLockProps {
   candidateTasks: Task[];
@@ -58,7 +59,7 @@ export function Step3AnchorLock({
                 type="button"
                 onClick={() => onSelectAnchor(task.id)}
                 className={[
-                  'w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-start transition-colors cursor-pointer',
+                  'w-full min-h-11 flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-start transition-colors cursor-pointer',
                   isSelected
                     ? 'border-[#6B4423] bg-[#FAF6F0] ring-1 ring-[#6B4423]/20'
                     : 'border-[#E2D6C5] bg-white hover:bg-[#FAF6F0]/60',
@@ -78,6 +79,7 @@ export function Step3AnchorLock({
                   </span>
                 </div>
                 <div className="flex items-center justify-end gap-1.5 shrink-0">
+                  {task.is_sample && <SampleBadge />}
                   <span className="text-xs text-[#8C7D70] whitespace-nowrap">
                     <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">
                       {task.estimated_minutes}

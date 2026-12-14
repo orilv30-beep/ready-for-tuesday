@@ -58,7 +58,7 @@ export function ProgressRing({
         </span>
       </div>
       {sublabel && (
-        <span className="mt-1 text-[11px] font-medium text-[#8C7D70] text-center">{sublabel}</span>
+        <span className="mt-1 text-xs font-medium text-[#8C7D70] text-center">{sublabel}</span>
       )}
     </div>
   );

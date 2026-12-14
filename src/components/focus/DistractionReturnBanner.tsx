@@ -38,7 +38,7 @@ export function DistractionReturnBanner({
           type="button"
           onClick={onDismiss}
           aria-label="סגור התראה"
-          className="rounded-lg p-1 text-[#8C7D70] hover:bg-[#F4E1D5] hover:text-[#2E241C] transition-colors cursor-pointer"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4E1D5] hover:text-[#2E241C] transition-colors cursor-pointer"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

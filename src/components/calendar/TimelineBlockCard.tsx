@@ -3,6 +3,7 @@ import type { CalendarEvent } from '../../types';
 import { HAT_META, TIER_META } from '../../lib/constants';
 import { formatTime24h } from '../../lib/dateUtils';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 interface TimelineBlockCardProps {
   event: CalendarEvent;
@@ -26,18 +27,29 @@ export function TimelineBlockCard({
   const endLabel = formatTime24h(event.end);
   const durationMinutes = getEventDurationMinutes(event.start, event.end);
 
-  if (event.source === 'google_external' || event.is_locked) {
+  if (
+    event.source === 'google_external' ||
+    event.source === 'schedule_fixed' ||
+    event.is_locked
+  ) {
     const isManual = event.calendar_id === 'manual';
+    const isSchedule = event.source === 'schedule_fixed';
+    const sourceLabel = isSchedule
+      ? 'לו"ז קבוע'
+      : isManual
+        ? 'חסימה ידנית'
+        : 'אירוע מהיומן';
     return (
       <div className="rounded-xl border border-[#D4CEC4] bg-[#EAE7E1] px-3.5 py-2.5 text-[#5E5045] text-start">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2 py-0.5 text-[11px] font-medium text-[#6E6862]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2 py-0.5 text-xs font-medium text-[#6E6862]">
                 <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{isManual ? 'חסימה ידנית' : 'אירוע מהיומן'}</span>
+                <span>{sourceLabel}</span>
               </span>
-              <span dir="ltr" className="text-[11px] font-medium text-[#6E6862] tabular-nums">
+              {event.is_sample && <SampleBadge />}
+              <span dir="ltr" className="text-xs font-medium text-[#6E6862] tabular-nums">
                 {startLabel}–{endLabel}
               </span>
             </div>
@@ -51,7 +63,7 @@ export function TimelineBlockCard({
               type="button"
               onClick={() => onDeleteManualEvent(event.id)}
               aria-label={`הסר חסימה ${event.title}`}
-              className="rounded-lg p-1.5 text-[#6E6862] hover:bg-white/70 hover:text-[#B44332] transition-colors cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#6E6862] hover:bg-white/70 hover:text-[#B44332] transition-colors cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -75,12 +87,13 @@ export function TimelineBlockCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <HatBadge hat={hat} size="sm" />
             {event.is_anchor && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#6B4423] px-2 py-0.5 text-[11px] font-semibold text-white">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#6B4423] px-2 py-0.5 text-xs font-semibold text-white">
                 <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>משימת עוגן</span>
               </span>
             )}
             {isBuffer && <HatBadge tier="buffer_next_week" size="sm" showIcon={false} />}
+            {event.is_sample && <SampleBadge />}
           </div>
 
           <p className="mt-1.5 text-sm font-bold text-[#2E241C] leading-snug break-words">{event.title}</p>
@@ -105,7 +118,7 @@ export function TimelineBlockCard({
               type="button"
               onClick={() => onStartFocus(event.task_id!)}
               aria-label={`התחל פוקוס על ${event.title}`}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#6B4423] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#523319] transition-colors cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg bg-[#6B4423] px-3 py-2 text-xs font-semibold text-white hover:bg-[#523319] transition-colors cursor-pointer"
             >
               <Play className="h-3 w-3 fill-current" aria-hidden="true" />
               <span className="hidden sm:inline">פוקוס</span>
@@ -116,7 +129,7 @@ export function TimelineBlockCard({
               type="button"
               onClick={() => onUnschedule(event.task_id!)}
               aria-label={`הסר את ${event.title} מציר הזמן`}
-              className="rounded-lg p-1.5 text-[#5E5045] hover:bg-white/75 hover:text-[#B44332] transition-colors cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#5E5045] hover:bg-white/75 hover:text-[#B44332] transition-colors cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

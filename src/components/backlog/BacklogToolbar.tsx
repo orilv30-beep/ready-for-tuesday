@@ -25,14 +25,14 @@ export function BacklogToolbar({
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="חפש משימה..."
           aria-label="חיפוש משימה במחסן"
-          className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white ps-9 pe-9 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
+          className="w-full h-11 rounded-xl border border-[#E2D6C5] bg-white ps-9 pe-11 text-sm text-[#2E241C] placeholder:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
         />
         {searchQuery.length > 0 && (
           <button
             type="button"
             onClick={() => onSearchChange('')}
             aria-label="נקה חיפוש"
-            className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] cursor-pointer"
+            className="absolute end-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

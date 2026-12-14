@@ -56,8 +56,11 @@ export function getUpcomingSundayIso(fromDate: Date = new Date()): string {
     fromDate.getDate(),
   );
   const dayOfWeek = local.getDay();
-  const daysToAdd = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
-  local.setDate(local.getDate() + daysToAdd);
+  // On Sunday (0) and Monday (1), stay on the current sprint's Sunday.
+  // From Tuesday (2) through Saturday (6), advance to next week's Sunday.
+  const daysDelta =
+    dayOfWeek === 0 ? 0 : dayOfWeek === 1 ? -1 : 7 - dayOfWeek;
+  local.setDate(local.getDate() + daysDelta);
   return formatLocalDateIso(local);
 }
 
@@ -287,4 +290,34 @@ export function formatRelativeSyncTimeHebrew(
     return `עודכן לפני ${diffHours} שעות`;
   }
   return `${formatHebrewFullDate(isoTimestamp)} ${formatTime24h(isoTimestamp)}`;
+}
+
+/**
+ * מציג תווית "עודכן לאחרונה: <יום/שעה>" עבור אירועים שמורים מהיומן.
+ */
+export function formatLastUpdatedHebrew(
+  isoTimestamp: string | null,
+  now: Date = new Date(),
+): string {
+  if (!isoTimestamp) {
+    return '';
+  }
+  const parsed = new Date(isoTimestamp);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+  const timeStr = formatTime24h(isoTimestamp);
+  const parsedDateIso = formatLocalDateIso(parsed);
+  const todayDateIso = formatLocalDateIso(now);
+
+  if (parsedDateIso === todayDateIso) {
+    return `עודכן לאחרונה: היום, ${timeStr}`;
+  }
+
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (parsedDateIso === formatLocalDateIso(yesterday)) {
+    return `עודכן לאחרונה: אתמול, ${timeStr}`;
+  }
+
+  return `עודכן לאחרונה: ${formatHebrewFullDate(isoTimestamp)}, ${timeStr}`;
 }

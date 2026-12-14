@@ -95,7 +95,7 @@ export function CapacityCheckCard({
           </div>
         )}
 
-        <p className="text-[11px] text-[#5E5045]">
+        <p className="text-xs text-[#5E5045]">
           יעד בופר מומלץ לספרינט הנוכחי:{' '}
           <span dir="ltr" className="tabular-nums font-semibold">
             {capacity.recommended_buffer_minutes}

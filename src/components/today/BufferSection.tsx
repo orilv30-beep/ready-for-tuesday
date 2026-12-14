@@ -2,6 +2,7 @@ import { Check, Play } from 'lucide-react';
 import type { Task } from '../../types';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
+import { SampleBadge } from '../ui/SampleBadge';
 
 export interface BufferSectionProps {
   tasks: Task[];
@@ -27,7 +28,7 @@ export function BufferSection({
           מקדמה לשבוע הבא (בופר):
         </h2>
         {!mustCompleted && (
-          <span className="text-[11px] text-[#8C7D70]">
+          <span className="text-xs text-[#8C7D70]">
             מומלץ להתחיל לאחר סגירת חובות השבוע
           </span>
         )}
@@ -44,14 +45,18 @@ export function BufferSection({
                     type="button"
                     onClick={() => onToggleDone(task.id)}
                     aria-label={isDone ? `בטל סימון של ${task.title}` : `סמן את ${task.title} כהושלם`}
-                    className={[
-                      'mt-0.5 sm:mt-0 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer',
-                      isDone
-                        ? 'animate-check-pop border-[#6B4423] bg-[#6B4423] text-white'
-                        : 'border-[#C4B4A2] bg-white text-transparent hover:border-[#6B4423]',
-                    ].join(' ')}
+                    className="-ms-2 -my-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer group"
                   >
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span
+                      className={[
+                        'flex h-5 w-5 items-center justify-center rounded-md border transition-colors',
+                        isDone
+                          ? 'animate-check-pop border-[#6B4423] bg-[#6B4423] text-white'
+                          : 'border-[#C4B4A2] bg-white text-transparent group-hover:border-[#6B4423]',
+                      ].join(' ')}
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
                   </button>
 
                   <p
@@ -73,6 +78,7 @@ export function BufferSection({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                  {task.is_sample && <SampleBadge />}
                   <HatBadge hat={task.hat} tier="buffer_next_week" />
                   {!isDone && (
                     <button
@@ -80,7 +86,7 @@ export function BufferSection({
                       onClick={() => onStartFocus(task.id)}
                       title="התחל פוקוס"
                       aria-label={`התחל פוקוס על ${task.title}`}
-                      className="rounded-lg bg-[#F5E8C7]/70 p-1.5 text-[#9E7623] hover:bg-[#F5E8C7] transition-colors cursor-pointer"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5E8C7]/70 text-[#9E7623] hover:bg-[#F5E8C7] transition-colors cursor-pointer"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                     </button>

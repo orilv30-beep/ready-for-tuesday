@@ -60,6 +60,7 @@ const SELECT_CLS =
   'w-full min-w-0 max-w-full h-11 sm:h-10 rounded-xl border border-[#E2D6C5] bg-white ps-3 pe-8 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none';
 
 const STEP_MINUTES = 5;
+const TOAST_DURATION_MS = 4000;
 
 export function TaskBankModal({
   isOpen,
@@ -110,6 +111,11 @@ export function TaskBankModal({
 
   useEffect(() => {
     if (!isOpen) {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      setToast(null);
       return;
     }
     setSelectedCategory(defaultCategory);
@@ -124,6 +130,14 @@ export function TaskBankModal({
     };
   }, []);
 
+  const dismissToast = () => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  };
+
   const showToast = (
     text: string,
     tone: 'success' | 'info' = 'success',
@@ -136,7 +150,7 @@ export function TaskBankModal({
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 5500);
+    }, TOAST_DURATION_MS);
   };
 
   const visibleItems = useMemo(
@@ -188,6 +202,7 @@ export function TaskBankModal({
     try {
       const created = await addBankItemToTasks(item, selectedMinutes);
       onTaskAdded?.(created);
+      setExpandedItemId((current) => (current === item.id ? null : current));
       showToast(`נוספה למחסן המשימות: ${item.title} (${selectedMinutes} דק')`);
     } finally {
       setBusyItemId(null);
@@ -199,6 +214,7 @@ export function TaskBankModal({
     try {
       const { task, slot } = await scheduleBankItem(item, selectedMinutes);
       onTaskAdded?.(task);
+      setExpandedItemId((current) => (current === item.id ? null : current));
       if (slot) {
         showToast(`נוסף ל${slot.day_label} ${slot.start_time}`, 'success');
       } else {
@@ -330,47 +346,6 @@ export function TaskBankModal({
       size="lg"
     >
       <div className="space-y-3.5 text-start min-w-0">
-        {toast && (
-          <div
-            key={toast.id}
-            role="status"
-            aria-live="polite"
-            className={[
-              'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium animate-surface-in',
-              toast.tone === 'success'
-                ? 'border-[#C5D4BC] bg-[#EEF4E8] text-[#3E5C37]'
-                : 'border-[#DFCDBA] bg-[#FAF5EC] text-[#5E5045]',
-            ].join(' ')}
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <CheckCircle2
-                className="h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 break-words">{toast.text}</span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              {toast.undoBuiltinId && (
-                <button
-                  type="button"
-                  onClick={() => void handleUndoHide(toast.undoBuiltinId!)}
-                  className="min-h-11 sm:min-h-8 rounded-lg border border-[#C49A6C] bg-white px-2.5 py-1 text-xs font-bold text-[#6B4423] hover:bg-[#FAF5EC] cursor-pointer"
-                >
-                  בטל
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setToast(null)}
-                aria-label="סגור הודעה"
-                className="flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-current/75 hover:bg-black/5 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
           <div className="relative flex-1 min-w-0">
             <Search
@@ -1014,6 +989,56 @@ export function TaskBankModal({
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {toast && (
+          <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 pointer-events-none pt-1">
+            <div
+              key={toast.id}
+              role="status"
+              aria-live="polite"
+              onClick={dismissToast}
+              className={[
+                'pointer-events-auto mx-auto w-full max-w-xl flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg cursor-pointer animate-surface-in',
+                toast.tone === 'success'
+                  ? 'border-[#B6CAA9] bg-[#EEF4E8] text-[#2F4A29]'
+                  : 'border-[#D8C2A8] bg-[#FAF5EC] text-[#4E4137]',
+              ].join(' ')}
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 break-words">{toast.text}</span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {toast.undoBuiltinId && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleUndoHide(toast.undoBuiltinId!);
+                    }}
+                    className="min-h-11 sm:min-h-8 rounded-lg border border-[#C49A6C] bg-white px-2.5 py-1 text-xs font-bold text-[#6B4423] hover:bg-[#FAF5EC] cursor-pointer"
+                  >
+                    בטל
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    dismissToast();
+                  }}
+                  aria-label="סגור הודעה"
+                  className="flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-current/75 hover:bg-black/5 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

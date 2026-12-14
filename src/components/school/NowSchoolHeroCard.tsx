@@ -54,34 +54,33 @@ export function NowSchoolHeroCard({
         padding="md"
         className={`space-y-3.5 border-2 ${SCHOOL_TASK_BLOCK_STYLE.borderClass} bg-[#ECF6F6] shadow-xs`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border bg-white ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
-            >
-              <GraduationCap className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className={`text-xs font-bold ${SCHOOL_TASK_BLOCK_STYLE.mutedTextClass}`}>
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div
+            className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border bg-white ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+          >
+            <GraduationCap className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <p className={`text-xs font-bold ${SCHOOL_TASK_BLOCK_STYLE.mutedTextClass} min-w-0 break-words`}>
                 מה עושים עכשיו? • {block.title}
               </p>
-              <h2 className="mt-0.5 text-base sm:text-lg font-bold text-[#2E241C] leading-snug break-words">
-                זמן שהייה: משימת בית ספר
-              </h2>
-            </div>
-          </div>
-
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border bg-white px-2.5 py-1 text-xs font-semibold ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
-          >
-            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              עד{' '}
-              <span dir="ltr" className="tabular-nums font-bold">
-                {block.end_time}
+              <span
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border bg-white px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${SCHOOL_TASK_BLOCK_STYLE.borderClass} ${SCHOOL_TASK_BLOCK_STYLE.textClass}`}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  עד{' '}
+                  <bdi dir="ltr" className="tabular-nums font-bold">
+                    {block.end_time}
+                  </bdi>
+                </span>
               </span>
-            </span>
-          </span>
+            </div>
+            <h2 className="mt-1 text-base sm:text-lg font-bold text-[#2E241C] leading-snug break-words">
+              שהייה: משימת בית ספר
+            </h2>
+          </div>
         </div>
 
         {suggestion ? (

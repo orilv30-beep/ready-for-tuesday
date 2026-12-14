@@ -324,7 +324,19 @@ export function SchoolTimePlanner({
     setDragOverIndex(null);
   };
 
-  const subtitle = `${formatHebrewFullDate(block.date_iso)} • ${block.start_time}–${block.end_time} (${block.minutes} דק')`;
+  const subtitle = (
+    <>
+      {formatHebrewFullDate(block.date_iso)} •{' '}
+      <bdi dir="ltr" className="inline-block tabular-nums">
+        {block.start_time}–{block.end_time}
+      </bdi>{' '}
+      (
+      <bdi dir="ltr" className="inline-block tabular-nums">
+        {block.minutes}
+      </bdi>{' '}
+      דק&apos;)
+    </>
+  );
 
   return (
     <Modal

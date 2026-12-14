@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { CalendarCheck2, Settings } from 'lucide-react';
-import type { AppTab } from '../../types';
+import { CalendarCheck2, Moon, Settings } from 'lucide-react';
+import type { AppTab, NightGuardPhase } from '../../types';
 import { SprintBrandMedallion } from '../ui/SprintShoeIcon';
 import { BottomNav, NAV_ITEMS } from './BottomNav';
 
@@ -10,6 +10,8 @@ export interface DesktopShellProps {
   header: ReactNode;
   children: ReactNode;
   hasActiveSprint: boolean;
+  nightPhase?: NightGuardPhase;
+  onOpenNightGuard?: () => void;
   onOpenSettings: () => void;
   onOpenWrapUp?: () => void;
 }
@@ -20,9 +22,13 @@ export function DesktopShell({
   header,
   children,
   hasActiveSprint,
+  nightPhase = 'daytime',
+  onOpenNightGuard,
   onOpenSettings,
   onOpenWrapUp,
 }: DesktopShellProps) {
+  const isNightActive = nightPhase !== 'daytime';
+
   return (
     <div className="min-h-dvh bg-studio-canvas text-[#2E241C] flex flex-col">
       <div className="flex flex-1 min-h-0">
@@ -80,6 +86,21 @@ export function DesktopShell({
               >
                 <CalendarCheck2 className="h-4 w-4 shrink-0 text-[#E5C69A]" aria-hidden="true" />
                 <span>סיכום ספרינט – שני בערב</span>
+              </button>
+            )}
+            {onOpenNightGuard && (
+              <button
+                type="button"
+                onClick={onOpenNightGuard}
+                className={[
+                  'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
+                  isNightActive
+                    ? 'border border-[#E5C69A]/50 bg-[#E5C69A]/20 text-[#FAF3E8] hover:bg-[#E5C69A]/30'
+                    : 'text-[#EFE2D0]/90 hover:bg-white/10 hover:text-white',
+                ].join(' ')}
+              >
+                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>שומר לילה וכיבוי</span>
               </button>
             )}
             <button

@@ -7,6 +7,10 @@ import type {
   FocusOutcome,
   FocusSession,
   HatType,
+  NightGuardSettings,
+  NightLogEntry,
+  NightLogStatus,
+  NightSlipTrigger,
   ParkingLotItem,
   RecurringTemplate,
   SprintStatus,
@@ -16,7 +20,11 @@ import type {
   UserSettings,
   WeeklySprint,
 } from '../types';
-import { DEFAULT_SETTINGS } from '../lib/constants';
+import {
+  cloneDefaultNightGuardSettings,
+  DEFAULT_NIGHT_GUARD_SETTINGS,
+  DEFAULT_SETTINGS,
+} from '../lib/constants';
 
 interface UserSettingsRow {
   user_id: string;
@@ -27,6 +35,16 @@ interface UserSettingsRow {
   selected_calendar_ids: string[] | null;
   write_calendar_id: string | null;
   os_focus_shortcut_url: string | null;
+  night_guard?: Partial<NightGuardSettings> | null;
+}
+
+interface NightLogRow {
+  user_id: string;
+  night_date: string;
+  status: NightLogStatus;
+  closed_at: string;
+  trigger: NightSlipTrigger | null;
+  note: string | null;
 }
 
 interface WeeklySprintRow {
@@ -156,6 +174,57 @@ export async function hasAuthenticatedSupabaseSession(): Promise<boolean> {
 }
 
 export class SupabaseRepository implements DataRepository {
+  private mergeNightGuard(
+    raw?: Partial<NightGuardSettings> | null,
+  ): NightGuardSettings {
+    if (!raw || typeof raw !== 'object') {
+      return cloneDefaultNightGuardSettings();
+    }
+    return {
+      ...cloneDefaultNightGuardSettings(),
+      ...raw,
+      active_days: Array.isArray(raw.active_days)
+        ? [...raw.active_days]
+        : [...DEFAULT_NIGHT_GUARD_SETTINGS.active_days],
+      blocked_domains: Array.isArray(raw.blocked_domains)
+        ? [...raw.blocked_domains]
+        : [...DEFAULT_NIGHT_GUARD_SETTINGS.blocked_domains],
+      blocked_apps: Array.isArray(raw.blocked_apps)
+        ? [...raw.blocked_apps]
+        : [...DEFAULT_NIGHT_GUARD_SETTINGS.blocked_apps],
+      google_calendar_event_id:
+        raw.google_calendar_event_id === undefined
+          ? null
+          : raw.google_calendar_event_id,
+      override_password_salt:
+        typeof raw.override_password_salt === 'string'
+          ? raw.override_password_salt
+          : null,
+      override_password_hash:
+        typeof raw.override_password_hash === 'string'
+          ? raw.override_password_hash
+          : null,
+      active_override_until:
+        typeof raw.active_override_until === 'string'
+          ? raw.active_override_until
+          : null,
+    };
+  }
+
+  private isMissingSchemaFeatureError(
+    error: { code?: string; message?: string } | null | undefined,
+    featureName: string,
+  ): boolean {
+    if (!error) return false;
+    const msg = error.message ?? '';
+    return (
+      error.code === '42P01' ||
+      error.code === 'PGRST204' ||
+      error.code === 'PGRST205' ||
+      msg.includes(featureName)
+    );
+  }
+
   private async requireClientAndUser(): Promise<{
     client: SupabaseClient;
     userId: string;
@@ -183,6 +252,7 @@ export class SupabaseRepository implements DataRepository {
         parkingRes,
         sessionsRes,
         eventsRes,
+        nightLogsRes,
       ] = await Promise.all([
         client
           .from('user_settings')
@@ -223,7 +293,19 @@ export class SupabaseRepository implements DataRepository {
           .select('*')
           .eq('user_id', userId)
           .returns<ExternalEventRow[]>(),
+        client
+          .from('night_logs')
+          .select('*')
+          .eq('user_id', userId)
+          .order('night_date', { ascending: false })
+          .returns<NightLogRow[]>(),
       ]);
+
+      const nightLogsError =
+        nightLogsRes.error &&
+        !this.isMissingSchemaFeatureError(nightLogsRes.error, 'night_logs')
+          ? nightLogsRes.error
+          : null;
 
       const queryError =
         settingsRes.error ??
@@ -232,7 +314,8 @@ export class SupabaseRepository implements DataRepository {
         templatesRes.error ??
         parkingRes.error ??
         sessionsRes.error ??
-        eventsRes.error;
+        eventsRes.error ??
+        nightLogsError;
 
       if (queryError) {
         throw new Error(queryError.message);
@@ -251,10 +334,12 @@ export class SupabaseRepository implements DataRepository {
             ],
             write_calendar_id: settingsRes.data.write_calendar_id,
             os_focus_shortcut_url: settingsRes.data.os_focus_shortcut_url ?? '',
+            night_guard: this.mergeNightGuard(settingsRes.data.night_guard),
           }
         : {
             ...DEFAULT_SETTINGS,
             user_id: userId,
+            night_guard: cloneDefaultNightGuardSettings(),
           };
 
       const sprintRows = sprintsRes.data ?? [];
@@ -355,6 +440,16 @@ export class SupabaseRepository implements DataRepository {
         }),
       );
 
+      const nightLogs: NightLogEntry[] = nightLogsRes.error
+        ? []
+        : (nightLogsRes.data ?? []).map((row) => ({
+            night_date: row.night_date,
+            status: row.status,
+            closed_at: row.closed_at,
+            trigger: row.trigger ?? undefined,
+            note: row.note ?? undefined,
+          }));
+
       return {
         settings,
         activeSprint,
@@ -364,6 +459,7 @@ export class SupabaseRepository implements DataRepository {
         focusSessions,
         activeFocusSession,
         externalEvents,
+        nightLogs,
       };
     } catch {
       throw new Error('לא הצלחנו לטעון את נתוני הספרינט מ-Supabase.');
@@ -384,13 +480,24 @@ export class SupabaseRepository implements DataRepository {
         selected_calendar_ids: snapshot.settings.selected_calendar_ids,
         write_calendar_id: snapshot.settings.write_calendar_id,
         os_focus_shortcut_url: snapshot.settings.os_focus_shortcut_url ?? null,
+        night_guard: snapshot.settings.night_guard,
       };
 
       const { error: settingsErr } = await client
         .from('user_settings')
         .upsert(settingsRow, { onConflict: 'user_id' });
       if (settingsErr) {
-        throw settingsErr;
+        if (this.isMissingSchemaFeatureError(settingsErr, 'night_guard')) {
+          const { night_guard: _ignored, ...legacySettingsRow } = settingsRow;
+          const { error: legacyErr } = await client
+            .from('user_settings')
+            .upsert(legacySettingsRow, { onConflict: 'user_id' });
+          if (legacyErr) {
+            throw legacyErr;
+          }
+        } else {
+          throw settingsErr;
+        }
       }
 
       if (snapshot.activeSprint) {
@@ -488,6 +595,7 @@ export class SupabaseRepository implements DataRepository {
           is_locked: ev.is_locked,
         })),
       );
+      await this.syncNightLogs(client, userId, snapshot.nightLogs);
     } catch {
       throw new Error('שגיאה בשמירת הנתונים לענן (Supabase).');
     }
@@ -504,10 +612,72 @@ export class SupabaseRepository implements DataRepository {
         .from('external_calendar_events')
         .delete()
         .eq('user_id', userId);
+      const { error: nightResetErr } = await client
+        .from('night_logs')
+        .delete()
+        .eq('user_id', userId);
+      if (
+        nightResetErr &&
+        !this.isMissingSchemaFeatureError(nightResetErr, 'night_logs')
+      ) {
+        throw nightResetErr;
+      }
       await client.from('weekly_sprints').delete().eq('user_id', userId);
       await client.from('user_settings').delete().eq('user_id', userId);
     } catch {
       throw new Error('לא ניתן לאפס את הנתונים ב-Supabase.');
+    }
+  }
+
+  private async syncNightLogs(
+    client: SupabaseClient,
+    userId: string,
+    nightLogs: NightLogEntry[],
+  ): Promise<void> {
+    const { data: existing, error: selectErr } = await client
+      .from('night_logs')
+      .select('night_date')
+      .eq('user_id', userId)
+      .returns<Array<{ night_date: string }>>();
+
+    if (selectErr) {
+      if (this.isMissingSchemaFeatureError(selectErr, 'night_logs')) {
+        return;
+      }
+      throw selectErr;
+    }
+
+    const keepDates = new Set(nightLogs.map((entry) => entry.night_date));
+    const removedDates = (existing ?? [])
+      .map((row) => row.night_date)
+      .filter((dateIso) => !keepDates.has(dateIso));
+
+    if (removedDates.length > 0) {
+      const { error: delErr } = await client
+        .from('night_logs')
+        .delete()
+        .eq('user_id', userId)
+        .in('night_date', removedDates);
+      if (delErr) {
+        throw delErr;
+      }
+    }
+
+    if (nightLogs.length > 0) {
+      const rows: NightLogRow[] = nightLogs.map((entry) => ({
+        user_id: userId,
+        night_date: entry.night_date,
+        status: entry.status,
+        closed_at: entry.closed_at,
+        trigger: entry.trigger ?? null,
+        note: entry.note ?? null,
+      }));
+      const { error: upsertErr } = await client
+        .from('night_logs')
+        .upsert(rows, { onConflict: 'user_id,night_date' });
+      if (upsertErr) {
+        throw upsertErr;
+      }
     }
   }
 

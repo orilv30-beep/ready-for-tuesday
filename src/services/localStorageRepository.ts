@@ -6,6 +6,10 @@ import type {
   FocusOutcome,
   FocusSession,
   HatType,
+  NightGuardSettings,
+  NightLogEntry,
+  NightLogStatus,
+  NightSlipTrigger,
   ParkingLotItem,
   RecurringTemplate,
   SprintStatus,
@@ -14,8 +18,13 @@ import type {
   TaskTier,
   UserSettings,
   WeeklySprint,
+  WeekdayIndex,
 } from '../types';
-import { DEFAULT_SETTINGS } from '../lib/constants';
+import {
+  cloneDefaultNightGuardSettings,
+  DEFAULT_NIGHT_GUARD_SETTINGS,
+  DEFAULT_SETTINGS,
+} from '../lib/constants';
 import { createEmptySnapshot } from '../lib/seedData';
 
 const STORAGE_KEY = 'ready_for_tuesday_snapshot_v1';
@@ -39,6 +48,134 @@ function isNumber(value: unknown): value is number {
 
 function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
+}
+
+function isWeekdayIndex(value: unknown): value is WeekdayIndex {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 6
+  );
+}
+
+function isNightLogStatus(value: unknown): value is NightLogStatus {
+  return (
+    value === 'on_time' || value === 'minor_slip' || value === 'late_night'
+  );
+}
+
+function isNightSlipTrigger(value: unknown): value is NightSlipTrigger {
+  return (
+    value === 'youtube' ||
+    value === 'browsing' ||
+    value === 'local_series' ||
+    value === 'gaming' ||
+    value === 'work_spillover' ||
+    value === 'other'
+  );
+}
+
+function validateNightGuardSettingsObject(
+  raw: unknown,
+): NightGuardSettings | null {
+  if (raw === undefined || raw === null) {
+    return cloneDefaultNightGuardSettings();
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const activeDays = Array.isArray(raw.active_days)
+    ? raw.active_days.filter(isWeekdayIndex)
+    : [...DEFAULT_NIGHT_GUARD_SETTINGS.active_days];
+  const blockedDomains = Array.isArray(raw.blocked_domains)
+    ? raw.blocked_domains.filter(isString)
+    : [...DEFAULT_NIGHT_GUARD_SETTINGS.blocked_domains];
+  const blockedApps = Array.isArray(raw.blocked_apps)
+    ? raw.blocked_apps.filter(isString)
+    : [...DEFAULT_NIGHT_GUARD_SETTINGS.blocked_apps];
+
+  return {
+    enabled: isBoolean(raw.enabled)
+      ? raw.enabled
+      : DEFAULT_NIGHT_GUARD_SETTINGS.enabled,
+    active_days: activeDays,
+    warning_time: isString(raw.warning_time)
+      ? raw.warning_time
+      : DEFAULT_NIGHT_GUARD_SETTINGS.warning_time,
+    lock_time: isString(raw.lock_time)
+      ? raw.lock_time
+      : DEFAULT_NIGHT_GUARD_SETTINGS.lock_time,
+    sleep_time: isString(raw.sleep_time)
+      ? raw.sleep_time
+      : DEFAULT_NIGHT_GUARD_SETTINGS.sleep_time,
+    unlock_time: isString(raw.unlock_time)
+      ? raw.unlock_time
+      : DEFAULT_NIGHT_GUARD_SETTINGS.unlock_time,
+    repeat_interval_minutes: isNumber(raw.repeat_interval_minutes)
+      ? raw.repeat_interval_minutes
+      : DEFAULT_NIGHT_GUARD_SETTINGS.repeat_interval_minutes,
+    blocked_domains: blockedDomains,
+    blocked_apps: blockedApps,
+    enable_hosts_block: isBoolean(raw.enable_hosts_block)
+      ? raw.enable_hosts_block
+      : DEFAULT_NIGHT_GUARD_SETTINGS.enable_hosts_block,
+    enable_forced_sleep: isBoolean(raw.enable_forced_sleep)
+      ? raw.enable_forced_sleep
+      : DEFAULT_NIGHT_GUARD_SETTINGS.enable_forced_sleep,
+    google_calendar_event_id:
+      raw.google_calendar_event_id === undefined
+        ? null
+        : isNullableString(raw.google_calendar_event_id)
+          ? raw.google_calendar_event_id
+          : null,
+    override_password_salt:
+      raw.override_password_salt === undefined
+        ? null
+        : isNullableString(raw.override_password_salt)
+          ? raw.override_password_salt
+          : null,
+    override_password_hash:
+      raw.override_password_hash === undefined
+        ? null
+        : isNullableString(raw.override_password_hash)
+          ? raw.override_password_hash
+          : null,
+    active_override_until:
+      raw.active_override_until === undefined
+        ? null
+        : isNullableString(raw.active_override_until)
+          ? raw.active_override_until
+          : null,
+  };
+}
+
+function validateNightLogEntry(raw: unknown): NightLogEntry | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.night_date) ||
+    !isNightLogStatus(raw.status) ||
+    !isString(raw.closed_at)
+  ) {
+    return null;
+  }
+  if (raw.trigger !== undefined && !isNightSlipTrigger(raw.trigger)) {
+    return null;
+  }
+  if (raw.note !== undefined && !isString(raw.note)) {
+    return null;
+  }
+
+  return {
+    night_date: raw.night_date,
+    status: raw.status,
+    closed_at: raw.closed_at,
+    trigger: raw.trigger,
+    note: raw.note,
+  };
 }
 
 function isHatType(value: unknown): value is HatType {
@@ -101,6 +238,11 @@ function validateSettings(raw: unknown): UserSettings | null {
     return null;
   }
 
+  const nightGuard = validateNightGuardSettingsObject(raw.night_guard);
+  if (!nightGuard) {
+    return null;
+  }
+
   return {
     user_id: raw.user_id,
     morning_peak_start: raw.morning_peak_start,
@@ -124,6 +266,7 @@ function validateSettings(raw: unknown): UserSettings | null {
     midweek_min_pocket_minutes: isNumber(raw.midweek_min_pocket_minutes)
       ? raw.midweek_min_pocket_minutes
       : DEFAULT_SETTINGS.midweek_min_pocket_minutes,
+    night_guard: nightGuard,
   };
 }
 
@@ -389,6 +532,11 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
   const focusSessions = validateArray(raw.focusSessions, validateFocusSession);
   const externalEvents = validateArray(raw.externalEvents, validateCalendarEvent);
 
+  const nightLogs =
+    raw.nightLogs === undefined
+      ? []
+      : validateArray(raw.nightLogs, validateNightLogEntry);
+
   let activeFocusSession: FocusSession | null = null;
   if (raw.activeFocusSession !== null && raw.activeFocusSession !== undefined) {
     activeFocusSession = validateFocusSession(raw.activeFocusSession);
@@ -397,7 +545,14 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
     }
   }
 
-  if (!tasks || !templates || !parkingLot || !focusSessions || !externalEvents) {
+  if (
+    !tasks ||
+    !templates ||
+    !parkingLot ||
+    !focusSessions ||
+    !externalEvents ||
+    !nightLogs
+  ) {
     return null;
   }
 
@@ -410,6 +565,7 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
     focusSessions,
     activeFocusSession,
     externalEvents,
+    nightLogs,
   };
 }
 

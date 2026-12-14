@@ -18,6 +18,9 @@ import type {
   DataRepository,
   FocusOutcome,
   FocusSession,
+  NightGuardSettings,
+  NightLogEntry,
+  NightOverrideDuration,
   ParkingLotItem,
   RecurringTemplate,
   SprintProgress,
@@ -43,6 +46,11 @@ import {
   canUseFocusExtension,
   selectActiveTask,
 } from '../lib/gatekeeperEngine';
+import {
+  hasPartnerPassword,
+  verifyNightGuardPassword,
+} from '../lib/nightGuardCrypto';
+import { computeOverrideUntilIso } from '../lib/nightGuardEngine';
 import {
   createEmptySnapshot,
   createExampleSprintSnapshot,
@@ -79,6 +87,7 @@ export interface SprintContextValue {
   focusSessions: FocusSession[];
   activeFocusSession: FocusSession | null;
   externalEvents: CalendarEvent[];
+  nightLogs: NightLogEntry[];
   calendarSync: CalendarSyncState;
   isGoogleCalendarConfigured: boolean;
   googleClientId: string;
@@ -160,6 +169,19 @@ export interface SprintContextValue {
   }) => Promise<void>;
   deleteManualExternalEvent: (id: string) => Promise<void>;
   updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
+  updateNightGuardSettings: (
+    patch: Partial<NightGuardSettings>,
+  ) => Promise<void>;
+  logNightOutcome: (
+    entry: Omit<NightLogEntry, 'closed_at'> & { closed_at?: string },
+  ) => Promise<void>;
+  syncNightGuardCalendarReminder: () => Promise<void>;
+  removeNightGuardCalendarReminder: () => Promise<void>;
+  activateNightGuardOverride: (
+    mode: NightOverrideDuration,
+    password: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  cancelNightGuardOverride: () => Promise<void>;
   loadExampleSprint: () => Promise<void>;
   resetAllData: () => Promise<void>;
 }
@@ -1318,6 +1340,171 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     [commitSnapshot],
   );
 
+  const updateNightGuardSettings = useCallback(
+    async (patch: Partial<NightGuardSettings>): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          night_guard: {
+            ...prev.settings.night_guard,
+            ...patch,
+          },
+        },
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const logNightOutcome = useCallback(
+    async (
+      entry: Omit<NightLogEntry, 'closed_at'> & { closed_at?: string },
+    ): Promise<void> => {
+      const normalized: NightLogEntry = {
+        night_date: entry.night_date,
+        status: entry.status,
+        closed_at: entry.closed_at ?? new Date().toISOString(),
+        ...(entry.trigger ? { trigger: entry.trigger } : {}),
+        ...(entry.note?.trim() ? { note: entry.note.trim() } : {}),
+      };
+
+      await commitSnapshot((prev) => {
+        const filtered = prev.nightLogs.filter(
+          (item) => item.night_date !== normalized.night_date,
+        );
+        const sorted = [normalized, ...filtered]
+          .sort((a, b) => b.night_date.localeCompare(a.night_date))
+          .slice(0, 60);
+        return {
+          ...prev,
+          nightLogs: sorted,
+        };
+      });
+    },
+    [commitSnapshot],
+  );
+
+  const syncNightGuardCalendarReminder = useCallback(async (): Promise<void> => {
+    const current = snapshotRef.current;
+    if (!googleCalendarService.isConnected()) {
+      setActionError('יש להתחבר קודם ל-Google Calendar בהגדרות היומן.');
+      return;
+    }
+
+    try {
+      const eventId = await googleCalendarService.upsertNightGuardReminder(
+        current.settings.night_guard,
+        current.settings.write_calendar_id,
+      );
+      setCalendarSync(googleCalendarService.getSyncState());
+      const syncedWriteCalId = googleCalendarService.getWriteCalendarId();
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          write_calendar_id:
+            syncedWriteCalId &&
+            syncedWriteCalId !== prev.settings.write_calendar_id
+              ? syncedWriteCalId
+              : prev.settings.write_calendar_id,
+          night_guard: {
+            ...prev.settings.night_guard,
+            google_calendar_event_id: eventId,
+          },
+        },
+      }));
+    } catch (error) {
+      setCalendarSync(googleCalendarService.getSyncState());
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'לא הצלחנו ליצור תזכורת שומר לילה ב-Google Calendar.';
+      setActionError(message);
+    }
+  }, [commitSnapshot]);
+
+  const removeNightGuardCalendarReminder =
+    useCallback(async (): Promise<void> => {
+      const current = snapshotRef.current;
+      const eventId = current.settings.night_guard.google_calendar_event_id;
+      if (eventId && googleCalendarService.isConnected()) {
+        try {
+          await googleCalendarService.deleteNightGuardReminder(
+            eventId,
+            current.settings.write_calendar_id,
+          );
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : 'לא הצלחנו למחוק את תזכורת הלילה מ-Google Calendar.';
+          setActionError(message);
+          return;
+        }
+      }
+      await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          night_guard: {
+            ...prev.settings.night_guard,
+            google_calendar_event_id: null,
+          },
+        },
+      }));
+    }, [commitSnapshot]);
+
+  const activateNightGuardOverride = useCallback(
+    async (
+      mode: NightOverrideDuration,
+      password: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const ng = snapshotRef.current.settings.night_guard;
+      if (hasPartnerPassword(ng)) {
+        const valid = verifyNightGuardPassword(
+          password,
+          ng.override_password_salt,
+          ng.override_password_hash,
+        );
+        if (!valid) {
+          return { ok: false, error: 'סיסמת השותף שגויה.' };
+        }
+      }
+
+      const untilIso = computeOverrideUntilIso(new Date(), mode, ng.unlock_time);
+      const saved = await commitSnapshot((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          night_guard: {
+            ...prev.settings.night_guard,
+            active_override_until: untilIso,
+          },
+        },
+      }));
+
+      if (!saved) {
+        return { ok: false, error: 'לא הצלחנו לשמור את הנטרול הזמני.' };
+      }
+      return { ok: true };
+    },
+    [commitSnapshot],
+  );
+
+  const cancelNightGuardOverride = useCallback(async (): Promise<void> => {
+    await commitSnapshot((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        night_guard: {
+          ...prev.settings.night_guard,
+          active_override_until: null,
+        },
+      },
+    }));
+  }, [commitSnapshot]);
+
   const loadExampleSprint = useCallback(async (): Promise<void> => {
     const example = createExampleSprintSnapshot();
     setObligationOverrideActive(false);
@@ -1377,6 +1564,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       focusSessions: data.focusSessions,
       activeFocusSession: data.activeFocusSession,
       externalEvents: data.externalEvents,
+      nightLogs: data.nightLogs,
       calendarSync,
       isGoogleCalendarConfigured: googleClientId.length > 0,
       googleClientId,
@@ -1427,6 +1615,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       addManualExternalEvent,
       deleteManualExternalEvent,
       updateSettings,
+      updateNightGuardSettings,
+      logNightOutcome,
+      syncNightGuardCalendarReminder,
+      removeNightGuardCalendarReminder,
+      activateNightGuardOverride,
+      cancelNightGuardOverride,
       loadExampleSprint,
       resetAllData,
     }),
@@ -1482,6 +1676,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       addManualExternalEvent,
       deleteManualExternalEvent,
       updateSettings,
+      updateNightGuardSettings,
+      logNightOutcome,
+      syncNightGuardCalendarReminder,
+      removeNightGuardCalendarReminder,
+      activateNightGuardOverride,
+      cancelNightGuardOverride,
       loadExampleSprint,
       resetAllData,
     ],

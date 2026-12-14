@@ -1,17 +1,59 @@
-import type { AppSnapshot } from '../types';
-import { DEFAULT_SETTINGS, DEFAULT_USER_ID } from './constants';
+import type { AppSnapshot, NightLogEntry } from '../types';
+import {
+  cloneDefaultNightGuardSettings,
+  DEFAULT_SETTINGS,
+  DEFAULT_USER_ID,
+} from './constants';
 import {
   combineDateAndTimeIso,
   getCurrentWeekSundayIso,
   getMidweekDayDateIso,
   getSprintDayDateIso,
 } from './dateUtils';
+import { formatLocalDateIsoFromDate, shiftLocalDays } from './nightGuardEngine';
+
+function buildExampleNightLogs(now: Date = new Date()): NightLogEntry[] {
+  const activeDates: string[] = [];
+  for (let offset = 1; offset <= 7 && activeDates.length < 3; offset += 1) {
+    const day = shiftLocalDays(now, -offset);
+    if (day.getDay() <= 4) {
+      activeDates.push(formatLocalDateIsoFromDate(day));
+    }
+  }
+  const [latest, middle, oldest] = activeDates;
+  const entries: NightLogEntry[] = [];
+  if (latest) {
+    entries.push({
+      night_date: latest,
+      status: 'on_time',
+      closed_at: `${latest}T23:08:00`,
+    });
+  }
+  if (middle) {
+    entries.push({
+      night_date: middle,
+      status: 'on_time',
+      closed_at: `${middle}T23:12:00`,
+    });
+  }
+  if (oldest) {
+    entries.push({
+      night_date: oldest,
+      status: 'minor_slip',
+      closed_at: `${oldest}T23:40:00`,
+      trigger: 'youtube',
+      note: 'הארכה קלה בגלל סרטון המשך',
+    });
+  }
+  return entries;
+}
 
 export function createEmptySnapshot(): AppSnapshot {
   return {
     settings: {
       ...DEFAULT_SETTINGS,
       selected_calendar_ids: [...DEFAULT_SETTINGS.selected_calendar_ids],
+      night_guard: cloneDefaultNightGuardSettings(),
     },
     activeSprint: null,
     tasks: [],
@@ -20,6 +62,7 @@ export function createEmptySnapshot(): AppSnapshot {
     focusSessions: [],
     activeFocusSession: null,
     externalEvents: [],
+    nightLogs: [],
   };
 }
 
@@ -36,6 +79,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
     settings: {
       ...DEFAULT_SETTINGS,
       selected_calendar_ids: [...DEFAULT_SETTINGS.selected_calendar_ids],
+      night_guard: cloneDefaultNightGuardSettings(),
     },
     activeSprint: {
       id: sprintId,
@@ -406,5 +450,6 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
         is_locked: true,
       },
     ],
+    nightLogs: buildExampleNightLogs(),
   };
 }

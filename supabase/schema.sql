@@ -12,8 +12,11 @@ create table if not exists public.user_settings (
   selected_calendar_ids text[] not null default array['primary']::text[],
   write_calendar_id text,
   os_focus_shortcut_url text,
+  night_guard jsonb,
   updated_at timestamptz not null default now()
 );
+
+alter table public.user_settings add column if not exists night_guard jsonb;
 
 create table if not exists public.weekly_sprints (
   id text primary key,
@@ -110,6 +113,18 @@ create table if not exists public.external_calendar_events (
 
 create index if not exists idx_external_calendar_events_user_id on public.external_calendar_events (user_id);
 
+create table if not exists public.night_logs (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  night_date text not null,
+  status text not null check (status in ('on_time', 'minor_slip', 'late_night')),
+  closed_at timestamptz not null default now(),
+  trigger text check (trigger is null or trigger in ('youtube', 'browsing', 'local_series', 'gaming', 'work_spillover', 'other')),
+  note text,
+  primary key (user_id, night_date)
+);
+
+create index if not exists idx_night_logs_user_id on public.night_logs (user_id);
+
 -- הפעלת Row Level Security על כל הטבלאות
 alter table public.user_settings enable row level security;
 alter table public.weekly_sprints enable row level security;
@@ -118,6 +133,7 @@ alter table public.recurring_templates enable row level security;
 alter table public.parking_lot_items enable row level security;
 alter table public.focus_sessions enable row level security;
 alter table public.external_calendar_events enable row level security;
+alter table public.night_logs enable row level security;
 
 -- מדיניות גישה מבודדת למשתמש המאומת בלבד
 drop policy if exists "user_settings_owner_policy" on public.user_settings;
@@ -165,6 +181,13 @@ create policy "focus_sessions_owner_policy"
 drop policy if exists "external_calendar_events_owner_policy" on public.external_calendar_events;
 create policy "external_calendar_events_owner_policy"
   on public.external_calendar_events
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "night_logs_owner_policy" on public.night_logs;
+create policy "night_logs_owner_policy"
+  on public.night_logs
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);

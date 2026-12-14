@@ -33,6 +33,88 @@ export type SprintDayKey = 'sunday' | 'monday';
 /** יום בהמשך השבוע (שלישי–שישי) */
 export type MidweekDayKey = 'tuesday' | 'wednesday' | 'thursday' | 'friday';
 
+/** יום בשבוע (0 = ראשון ... 6 = שבת) */
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** סטטוס סגירת ערב של שומר הלילה */
+export type NightLogStatus = 'on_time' | 'minor_slip' | 'late_night';
+
+/** טריגר שגרם לגלישה מאוחרת */
+export type NightSlipTrigger =
+  | 'youtube'
+  | 'browsing'
+  | 'local_series'
+  | 'gaming'
+  | 'work_spillover'
+  | 'other';
+
+/** שלב נוכחי של שומר הלילה */
+export type NightGuardPhase = 'daytime' | 'warning' | 'locked' | 'sleep';
+
+/** משך נטרול חירום של שומר הלילה */
+export type NightOverrideDuration = 'one_hour' | 'rest_of_night';
+
+/** הגדרות שומר לילה ומנעול Mac (NightGuardSettings) */
+export interface NightGuardSettings {
+  enabled: boolean;
+  active_days: WeekdayIndex[];
+  warning_time: string;
+  lock_time: string;
+  sleep_time: string;
+  unlock_time: string;
+  repeat_interval_minutes: number;
+  blocked_domains: string[];
+  blocked_apps: string[];
+  enable_hosts_block: boolean;
+  enable_forced_sleep: boolean;
+  google_calendar_event_id: string | null;
+  override_password_salt: string | null;
+  override_password_hash: string | null;
+  active_override_until: string | null;
+}
+
+/** תיעוד סגירת ערב (NightLogEntry) */
+export interface NightLogEntry {
+  night_date: string;
+  status: NightLogStatus;
+  closed_at: string;
+  trigger?: NightSlipTrigger;
+  note?: string;
+}
+
+/** סטטוס מחושב של שומר הלילה בזמן אמת */
+export interface NightGuardStatus {
+  phase: NightGuardPhase;
+  night_date: string;
+  effective_weekday: WeekdayIndex;
+  is_active_night: boolean;
+  is_override_active: boolean;
+  override_until_iso: string | null;
+  minutes_until_next_stage: number | null;
+  next_stage_label: string;
+  hours_until_morning_peak: number;
+}
+
+/** תא יום ברצועת סיכום השבוע של שומר הלילה */
+export interface NightWeekDayCell {
+  date_iso: string;
+  weekday: WeekdayIndex;
+  short_label: string;
+  is_active_day: boolean;
+  is_today_night: boolean;
+  is_future: boolean;
+  log: NightLogEntry | null;
+}
+
+/** סיכום שבועי של עמידה בכיבוי לילה וטריגרים */
+export interface NightWeekSummary {
+  cells: NightWeekDayCell[];
+  on_time_count: number;
+  total_logged_count: number;
+  current_streak: number;
+  top_trigger: { trigger: NightSlipTrigger; count: number } | null;
+}
+
 /** הגדרות משתמש (UserSettings) */
 export interface UserSettings {
   user_id: string;
@@ -47,6 +129,7 @@ export interface UserSettings {
   midweek_pickup_time?: string;
   midweek_friday_end?: string;
   midweek_min_pocket_minutes?: number;
+  night_guard: NightGuardSettings;
 }
 
 /** ספרינט שבועי (WeeklySprint) */
@@ -222,6 +305,7 @@ export interface AppSnapshot {
   focusSessions: FocusSession[];
   activeFocusSession: FocusSession | null;
   externalEvents: CalendarEvent[];
+  nightLogs: NightLogEntry[];
 }
 
 export interface DataRepository {

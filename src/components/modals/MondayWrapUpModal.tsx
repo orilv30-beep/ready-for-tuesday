@@ -6,6 +6,7 @@ import {
   Scissors,
   Trash2,
 } from 'lucide-react';
+import { NIGHT_SLIP_TRIGGER_LABELS } from '../../lib/constants';
 import {
   formatMinutesAsHoursHebrew,
   getCurrentWeekSundayIso,
@@ -14,6 +15,7 @@ import {
   calculateMidweekSummary,
   detectMidweekDayPlans,
 } from '../../lib/midweekEngine';
+import { getWeekNightSummary } from '../../lib/nightGuardEngine';
 import { buildMondayWrapUpSummary } from '../../lib/sprintLifecycle';
 import { useSprint } from '../../store/SprintContext';
 import { Button } from '../ui/Button';
@@ -39,6 +41,7 @@ export function MondayWrapUpModal({
     parkingLot,
     focusSessions,
     externalEvents,
+    nightLogs,
     completeMondayWrapUp,
     splitStuckTask,
     deleteTask,
@@ -73,6 +76,10 @@ export function MondayWrapUpModal({
   const summary = activeSprint
     ? buildMondayWrapUpSummary(activeSprint, tasks, focusSessions)
     : null;
+  const nightSummary = getWeekNightSummary(
+    nightLogs,
+    settings.night_guard.active_days,
+  );
 
   const weekStartDate =
     activeSprint?.week_start_date ?? getCurrentWeekSundayIso();
@@ -249,6 +256,21 @@ export function MondayWrapUpModal({
                 {parkingLot.length}
               </span>
             </div>
+            {nightSummary.total_logged_count > 0 && (
+              <div className="flex items-center justify-between gap-2 border-t border-[#E2D6C5]/70 pt-1.5">
+                <span className="text-[#5E5045]">לילות שנסגרו בזמן השבוע:</span>
+                <span className="font-semibold text-[#2E241C]">
+                  <span dir="ltr" className="tabular-nums">
+                    {nightSummary.on_time_count}/{nightSummary.total_logged_count}
+                  </span>
+                  {nightSummary.top_trigger && (
+                    <span className="ms-1.5 text-xs text-[#8C7D70]">
+                      (טריגר מוביל: {NIGHT_SLIP_TRIGGER_LABELS[nightSummary.top_trigger.trigger]})
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
           </div>
 
           <p className="text-xs sm:text-sm text-[#5E5045]">

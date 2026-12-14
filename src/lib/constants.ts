@@ -2,8 +2,11 @@ import type {
   EnergySlot,
   HatType,
   MidweekDayKey,
+  NightGuardSettings,
+  NightSlipTrigger,
   TaskTier,
   UserSettings,
+  WeekdayIndex,
 } from '../types';
 
 export const DEFAULT_USER_ID = 'local-user';
@@ -35,6 +38,62 @@ export const MIDWEEK_DAY_SHORT_LABELS: Record<MidweekDayKey, string> = {
   friday: 'שישי',
 };
 
+export const DEFAULT_NIGHT_GUARD_SETTINGS: NightGuardSettings = {
+  enabled: true,
+  active_days: [0, 1, 2, 3, 4],
+  warning_time: '23:00',
+  lock_time: '23:15',
+  sleep_time: '23:30',
+  unlock_time: '06:30',
+  repeat_interval_minutes: 15,
+  blocked_domains: [
+    'youtube.com',
+    'm.youtube.com',
+    'youtu.be',
+    'reddit.com',
+    'twitch.tv',
+    'x.com',
+    'instagram.com',
+    'facebook.com',
+    'tiktok.com',
+  ],
+  blocked_apps: ['IINA', 'VLC', 'QuickTime Player', 'Steam'],
+  enable_hosts_block: true,
+  enable_forced_sleep: true,
+  google_calendar_event_id: null,
+  override_password_salt: null,
+  override_password_hash: null,
+  active_override_until: null,
+};
+
+export function cloneDefaultNightGuardSettings(): NightGuardSettings {
+  return {
+    ...DEFAULT_NIGHT_GUARD_SETTINGS,
+    active_days: [...DEFAULT_NIGHT_GUARD_SETTINGS.active_days],
+    blocked_domains: [...DEFAULT_NIGHT_GUARD_SETTINGS.blocked_domains],
+    blocked_apps: [...DEFAULT_NIGHT_GUARD_SETTINGS.blocked_apps],
+  };
+}
+
+export const HEBREW_WEEKDAY_SHORT: Record<WeekdayIndex, string> = {
+  0: 'א׳',
+  1: 'ב׳',
+  2: 'ג׳',
+  3: 'ד׳',
+  4: 'ה׳',
+  5: 'ו׳',
+  6: 'ש׳',
+};
+
+export const NIGHT_SLIP_TRIGGER_LABELS: Record<NightSlipTrigger, string> = {
+  youtube: 'יוטיוב',
+  browsing: 'גלילה במחשב',
+  local_series: 'סדרה שהורדתי',
+  gaming: 'משחקים',
+  work_spillover: 'עבודה שנגררה',
+  other: 'אחר',
+};
+
 export const DEFAULT_SETTINGS: UserSettings = {
   user_id: DEFAULT_USER_ID,
   morning_peak_start: '08:30',
@@ -48,6 +107,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   midweek_pickup_time: '15:30',
   midweek_friday_end: '12:30',
   midweek_min_pocket_minutes: 20,
+  night_guard: cloneDefaultNightGuardSettings(),
 };
 
 export const HAT_ORDER: readonly HatType[] = [

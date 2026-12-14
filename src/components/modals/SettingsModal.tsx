@@ -18,15 +18,31 @@ import {
   SPRINT_CALENDAR_NAME,
 } from '../../lib/constants';
 import { formatRelativeSyncTimeHebrew } from '../../lib/dateUtils';
+import {
+  hasPartnerPassword,
+  verifyNightGuardPassword,
+} from '../../lib/nightGuardCrypto';
+import { validateNightGuardSettings } from '../../lib/nightGuardEngine';
 import { isValidGoogleClientId } from '../../services/googleCalendarService';
 import { useSprint } from '../../store/SprintContext';
+import type { NightGuardSettings } from '../../types';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
+import { NightGuardSettingsSection } from './NightGuardSettingsSection';
 
 export interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialFocus?: 'general' | 'calendar';
+  initialFocus?: 'general' | 'calendar' | 'night_guard';
+}
+
+function cloneNightGuard(source: NightGuardSettings): NightGuardSettings {
+  return {
+    ...source,
+    active_days: [...source.active_days],
+    blocked_domains: [...source.blocked_domains],
+    blocked_apps: [...source.blocked_apps],
+  };
 }
 
 export function SettingsModal({
@@ -45,6 +61,9 @@ export function SettingsModal({
     clearActionError,
     storageMode,
     updateSettings,
+    updateNightGuardSettings,
+    syncNightGuardCalendarReminder,
+    removeNightGuardCalendarReminder,
     saveGoogleClientId,
     connectGoogleCalendar,
     disconnectGoogleCalendar,
@@ -54,6 +73,7 @@ export function SettingsModal({
   } = useSprint();
 
   const calendarSectionRef = useRef<HTMLElement | null>(null);
+  const nightGuardSectionRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
 
   const [morningStart, setMorningStart] = useState(settings.morning_peak_start);
@@ -73,8 +93,13 @@ export function SettingsModal({
     settings.midweek_min_pocket_minutes ?? DEFAULT_SETTINGS.midweek_min_pocket_minutes ?? 20,
   );
   const [shortcutUrl, setShortcutUrl] = useState(settings.os_focus_shortcut_url ?? '');
+  const [nightGuardDraft, setNightGuardDraft] = useState<NightGuardSettings>(() =>
+    cloneNightGuard(settings.night_guard),
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetPasswordInput, setResetPasswordInput] = useState('');
+  const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [clientIdInput, setClientIdInput] = useState(googleClientId);
@@ -116,8 +141,11 @@ export function SettingsModal({
       settings.midweek_min_pocket_minutes ?? DEFAULT_SETTINGS.midweek_min_pocket_minutes ?? 20,
     );
     setShortcutUrl(settings.os_focus_shortcut_url ?? '');
+    setNightGuardDraft(cloneNightGuard(settings.night_guard));
     setFormError(null);
     setConfirmReset(false);
+    setResetPasswordInput('');
+    setResetPasswordError(null);
     setClientIdInput(googleClientId);
     setClientIdFeedback(null);
     setShowClientConfig(!isGoogleCalendarConfigured || initialFocus === 'calendar');
@@ -125,14 +153,37 @@ export function SettingsModal({
   }, [isOpen, settings, googleClientId, isGoogleCalendarConfigured, initialFocus]);
 
   useEffect(() => {
-    if (!isOpen || initialFocus !== 'calendar') return;
-    const timer = window.setTimeout(() => {
-      calendarSectionRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-    }, 80);
-    return () => window.clearTimeout(timer);
+    if (!isOpen) return;
+    setNightGuardDraft((prev) =>
+      prev.google_calendar_event_id === settings.night_guard.google_calendar_event_id
+        ? prev
+        : {
+            ...prev,
+            google_calendar_event_id: settings.night_guard.google_calendar_event_id,
+          },
+    );
+  }, [isOpen, settings.night_guard.google_calendar_event_id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialFocus === 'calendar') {
+      const timer = window.setTimeout(() => {
+        calendarSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        });
+      }, 80);
+      return () => window.clearTimeout(timer);
+    }
+    if (initialFocus === 'night_guard') {
+      const timer = window.setTimeout(() => {
+        nightGuardSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 80);
+      return () => window.clearTimeout(timer);
+    }
   }, [isOpen, initialFocus]);
 
   const handleSave = async () => {
@@ -152,6 +203,11 @@ export function SettingsModal({
       setFormError('שעת הסיום ביום שישי חייבת להיות מאוחרת משעת תחילת יום העבודה.');
       return;
     }
+    const nightError = validateNightGuardSettings(nightGuardDraft);
+    if (nightError) {
+      setFormError(nightError);
+      return;
+    }
     const clampedCap = Math.max(ERRANDS_CAP_MIN, Math.min(ERRANDS_CAP_MAX, errandsCap));
     const clampedMidweekMin = Math.max(10, Math.min(90, Math.round(midweekMinPocket || 20)));
     setSaving(true);
@@ -166,11 +222,23 @@ export function SettingsModal({
         midweek_friday_end: midweekFridayEnd,
         midweek_min_pocket_minutes: clampedMidweekMin,
         os_focus_shortcut_url: shortcutUrl.trim(),
+        night_guard: nightGuardDraft,
       });
       onClose();
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSyncNightGuardCalendar = async () => {
+    const nightError = validateNightGuardSettings(nightGuardDraft);
+    if (nightError) {
+      setFormError(nightError);
+      return;
+    }
+    setFormError(null);
+    await updateNightGuardSettings(nightGuardDraft);
+    await syncNightGuardCalendarReminder();
   };
 
   const handleCopyOrigin = async () => {
@@ -453,6 +521,21 @@ export function SettingsModal({
               className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-1.5 text-xs sm:text-sm text-[#2E241C] placeholder:text-[#8C7D70]"
             />
           </label>
+        </section>
+
+        <section
+          ref={nightGuardSectionRef}
+          className="rounded-xl border border-[#E2D6C5] bg-white p-3.5"
+        >
+          <NightGuardSettingsSection
+            draft={nightGuardDraft}
+            savedConfig={settings.night_guard}
+            isModalOpen={isOpen}
+            onChange={setNightGuardDraft}
+            isCalendarConnected={calendarSync.status === 'synced'}
+            onSyncCalendarReminder={handleSyncNightGuardCalendar}
+            onRemoveCalendarReminder={removeNightGuardCalendarReminder}
+          />
         </section>
 
         <section
@@ -812,21 +895,68 @@ export function SettingsModal({
                 <span className="text-[#B44332]">איפוס כל הנתונים</span>
               </Button>
             ) : (
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => {
-                    void resetAllData();
-                    setConfirmReset(false);
-                    onClose();
-                  }}
-                >
-                  אשר מחיקה מלאה
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>
-                  בטל
-                </Button>
+              <div className="w-full space-y-2 rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] p-2.5">
+                {hasPartnerPassword(settings.night_guard) && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-medium text-[#8E2F21]">
+                      איפוס הנתונים דורש סיסמת שותף כדי למנוע עקיפה של שומר הלילה:
+                    </p>
+                    <input
+                      type="password"
+                      dir="ltr"
+                      value={resetPasswordInput}
+                      onChange={(e) => {
+                        setResetPasswordInput(e.target.value);
+                        if (resetPasswordError) setResetPasswordError(null);
+                      }}
+                      placeholder="הזן סיסמת שותף..."
+                      aria-label="סיסמת שותף לאישור איפוס נתונים"
+                      className="w-full h-8 rounded-lg border border-[#E5B8B0] bg-white px-2.5 text-xs text-[#2E241C]"
+                    />
+                    {resetPasswordError && (
+                      <p role="alert" className="text-[11px] font-medium text-[#8E2F21]">
+                        {resetPasswordError}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      if (hasPartnerPassword(settings.night_guard)) {
+                        const valid = verifyNightGuardPassword(
+                          resetPasswordInput,
+                          settings.night_guard.override_password_salt,
+                          settings.night_guard.override_password_hash,
+                        );
+                        if (!valid) {
+                          setResetPasswordError('סיסמת השותף שגויה.');
+                          return;
+                        }
+                      }
+                      void resetAllData();
+                      setConfirmReset(false);
+                      setResetPasswordInput('');
+                      setResetPasswordError(null);
+                      onClose();
+                    }}
+                  >
+                    אשר מחיקה מלאה
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      setResetPasswordInput('');
+                      setResetPasswordError(null);
+                    }}
+                  >
+                    בטל
+                  </Button>
+                </div>
               </div>
             )}
           </div>

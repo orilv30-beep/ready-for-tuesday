@@ -1,5 +1,5 @@
-import { CalendarCheck2, Headphones, Settings } from 'lucide-react';
-import type { AppTab } from '../../types';
+import { CalendarCheck2, Headphones, Moon, Settings } from 'lucide-react';
+import type { AppTab, NightGuardPhase } from '../../types';
 import { SprintBrandMedallion } from '../ui/SprintShoeIcon';
 
 export interface AppHeaderProps {
@@ -7,6 +7,8 @@ export interface AppHeaderProps {
   dateLabel: string;
   hasActiveStudioProject: boolean;
   hasActiveSprint: boolean;
+  nightPhase?: NightGuardPhase;
+  onOpenNightGuard?: () => void;
   onOpenSettings: () => void;
   onOpenWrapUp?: () => void;
 }
@@ -24,9 +26,13 @@ export function AppHeader({
   dateLabel,
   hasActiveStudioProject,
   hasActiveSprint,
+  nightPhase = 'daytime',
+  onOpenNightGuard,
   onOpenSettings,
   onOpenWrapUp,
 }: AppHeaderProps) {
+  const isNightActive = nightPhase !== 'daytime';
+
   return (
     <header className="sticky top-0 z-30 border-b border-[#DCCBB4] bg-[#FAF4E9]/92 backdrop-blur-md shadow-[0_2px_10px_rgba(74,45,20,0.05)]">
       <div className="h-1.5 w-full bg-wood-rail" aria-hidden="true" />
@@ -69,6 +75,22 @@ export function AppHeader({
               <CalendarCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="sm:hidden">סיכום</span>
               <span className="hidden sm:inline">סיכום שני בערב</span>
+            </button>
+          )}
+
+          {onOpenNightGuard && (
+            <button
+              type="button"
+              onClick={onOpenNightGuard}
+              aria-label="שומר לילה"
+              title="שומר לילה"
+              className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                isNightActive
+                  ? 'border-[#C49A6C] bg-[#F5E8C7] text-[#6B4423] hover:bg-[#EFE0B5]'
+                  : 'border-[#DECBB4] bg-[#FFFDF9] text-[#5E5045] shadow-[0_1px_2px_rgba(74,45,20,0.05)] hover:bg-[#F3EBDC] hover:text-[#2E241C]'
+              }`}
+            >
+              <Moon className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
 

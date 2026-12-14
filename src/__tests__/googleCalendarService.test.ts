@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cloneDefaultNightGuardSettings } from '../lib/constants';
 import {
   GCAL_SCOPES,
   GoogleCalendarService,
@@ -340,5 +341,103 @@ describe('GoogleCalendarService', () => {
     await expect(svc.listUserCalendars()).rejects.toThrow(
       'Google Calendar API אינו מופעל בפרויקט ב-Google Cloud Console',
     );
+  });
+
+  it('upserts and deletes recurring Night Guard reminder with popup overrides and skips it in fetchEvents', async () => {
+    const svc = new GoogleCalendarService();
+    svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+
+    mockOauth2.initTokenClient.mockImplementation(
+      (config: {
+        callback: (res: { access_token: string; expires_in: number }) => void;
+      }) => ({
+        requestAccessToken: () => {
+          config.callback({ access_token: 'tok-night', expires_in: 3600 });
+        },
+      }),
+    );
+    await svc.connect();
+
+    localStorageMock.setItem(
+      'ready_for_tuesday_gcal_meta_v1',
+      JSON.stringify({
+        last_synced_at: null,
+        write_calendar_id: 'sprint-cal-id',
+        sync_tokens: {},
+        cached_events_by_calendar: {},
+      }),
+    );
+    const connectedSvc = new GoogleCalendarService();
+    const nightConfig = cloneDefaultNightGuardSettings();
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'sprint-cal-id',
+            summary: 'מוכן לשלישי – ספרינט',
+            primary: false,
+          },
+        ],
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, { id: 'night-event-1' }),
+    );
+    const createdId = await connectedSvc.upsertNightGuardReminder(
+      nightConfig,
+      'sprint-cal-id',
+    );
+    expect(createdId).toBe('night-event-1');
+
+    const postInit = fetchMock.mock.calls[1]![1] as RequestInit;
+    const sentBody = JSON.parse(postInit.body as string) as {
+      recurrence: string[];
+      transparency: string;
+      reminders: {
+        useDefault: boolean;
+        overrides: Array<{ method: string; minutes: number }>;
+      };
+      extendedProperties: { private: Record<string, string> };
+    };
+    expect(sentBody.recurrence).toEqual(['RRULE:FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH']);
+    expect(sentBody.transparency).toBe('transparent');
+    expect(sentBody.reminders.useDefault).toBe(false);
+    expect(sentBody.reminders.overrides).toEqual([
+      { method: 'popup', minutes: 15 },
+      { method: 'popup', minutes: 0 },
+    ]);
+    expect(sentBody.extendedProperties.private.readyForTuesdayType).toBe(
+      'night_guard',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      makeJsonResponse(200, {
+        items: [
+          {
+            id: 'night-event-1',
+            status: 'confirmed',
+            summary: 'שומר לילה',
+            extendedProperties: {
+              private: { readyForTuesdayType: 'night_guard' },
+            },
+            start: { dateTime: '2026-12-20T23:15:00Z' },
+            end: { dateTime: '2026-12-20T23:30:00Z' },
+          },
+        ],
+      }),
+    );
+
+    const fetched = await connectedSvc.fetchEvents(
+      '2026-12-20T00:00:00Z',
+      '2026-12-22T00:00:00Z',
+      ['primary'],
+    );
+    expect(fetched).toHaveLength(0);
+
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+    await connectedSvc.deleteNightGuardReminder('night-event-1', 'sprint-cal-id');
+    expect(fetchMock.mock.calls[3]![0]).toContain('/events/night-event-1');
+    expect((fetchMock.mock.calls[3]![1] as RequestInit).method).toBe('DELETE');
   });
 });

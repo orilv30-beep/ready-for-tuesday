@@ -2,9 +2,27 @@ import type {
   CalendarEvent,
   CalendarProvider,
   CalendarSyncState,
+  NightGuardSettings,
   Task,
+  WeekdayIndex,
 } from '../types';
 import { HAT_META, SPRINT_CALENDAR_NAME } from '../lib/constants';
+import {
+  addMinutesToIso,
+  combineDateAndTimeIso,
+  parseTimeToMinutes,
+} from '../lib/dateUtils';
+import { formatLocalDateIsoFromDate } from '../lib/nightGuardEngine';
+
+const ICAL_WEEKDAYS: Record<WeekdayIndex, string> = {
+  0: 'SU',
+  1: 'MO',
+  2: 'TU',
+  3: 'WE',
+  4: 'TH',
+  5: 'FR',
+  6: 'SA',
+};
 
 const GCAL_API_BASE = 'https://www.googleapis.com/calendar/v3';
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
@@ -711,6 +729,113 @@ export class GoogleCalendarService implements CalendarProvider {
     }
   }
 
+  async upsertNightGuardReminder(
+    config: NightGuardSettings,
+    writeCalendarId: string | null = null,
+  ): Promise<string> {
+    if (!this.isConnected()) {
+      throw new Error('יש להתחבר ל-Google Calendar לפני יצירת תזכורת לילה.');
+    }
+    if (config.active_days.length === 0) {
+      throw new Error('יש לבחור לפחות יום אחד בשבוע לתזכורת שומר הלילה.');
+    }
+
+    const calendarId = await this.ensureSprintCalendar(
+      writeCalendarId ?? this.meta.write_calendar_id,
+    );
+    const timeZone = getBrowserTimeZone();
+    const todayIso = formatLocalDateIsoFromDate(new Date());
+    const startLocalIso = combineDateAndTimeIso(todayIso, config.lock_time);
+
+    const warningMin = parseTimeToMinutes(config.warning_time);
+    const lockMin = parseTimeToMinutes(config.lock_time);
+    const sleepMin = parseTimeToMinutes(config.sleep_time);
+
+    const normLockFromWarning =
+      lockMin < warningMin ? lockMin + 1440 : lockMin;
+    const warningLeadMinutes = Math.max(
+      0,
+      Math.min(180, normLockFromWarning - warningMin),
+    );
+
+    const sleepDurationRaw =
+      sleepMin <= lockMin ? sleepMin + 1440 - lockMin : sleepMin - lockMin;
+    const durationMinutes = Math.max(15, Math.min(120, sleepDurationRaw));
+    const endLocalIso = addMinutesToIso(startLocalIso, durationMinutes);
+
+    const byDay = Array.from(new Set(config.active_days))
+      .sort((a, b) => a - b)
+      .map((day) => ICAL_WEEKDAYS[day])
+      .join(',');
+
+    const overrides: Array<{ method: 'popup'; minutes: number }> = [];
+    if (warningLeadMinutes > 0) {
+      overrides.push({ method: 'popup', minutes: warningLeadMinutes });
+    }
+    overrides.push({ method: 'popup', minutes: 0 });
+
+    const payload = {
+      summary: 'שומר לילה – נעילת מסך וכיבוי (מוכן לשלישי)',
+      description: [
+        `התראת נחיתה ראשונה: ${config.warning_time}`,
+        `נעילת Safari ואפליקציות: ${config.lock_time}`,
+        `הרדמת Mac אוטומטית: ${config.sleep_time} (פתיחה ב-${config.unlock_time})`,
+      ].join('\n'),
+      start: {
+        dateTime: toRfc3339(startLocalIso),
+        timeZone,
+      },
+      end: {
+        dateTime: toRfc3339(endLocalIso),
+        timeZone,
+      },
+      recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${byDay}`],
+      transparency: 'transparent',
+      reminders: {
+        useDefault: false,
+        overrides,
+      },
+      extendedProperties: {
+        private: {
+          readyForTuesdayType: 'night_guard',
+        },
+      },
+    };
+
+    if (config.google_calendar_event_id) {
+      try {
+        const updated = await this.fetchWithAuth<{ id: string }>(
+          `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(config.google_calendar_event_id)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          },
+        );
+        return updated.id;
+      } catch (error) {
+        if (!(error instanceof GoogleApiError && error.status === 404)) {
+          throw error;
+        }
+      }
+    }
+
+    const created = await this.fetchWithAuth<{ id: string }>(
+      `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+    return created.id;
+  }
+
+  async deleteNightGuardReminder(
+    googleEventId: string,
+    writeCalendarId: string | null = null,
+  ): Promise<void> {
+    await this.deleteSprintBlock(googleEventId, writeCalendarId);
+  }
+
   private async fetchCalendarEventsInRange(
     calendarId: string,
     rangeStartIso: string,
@@ -773,7 +898,10 @@ export class GoogleCalendarService implements CalendarProvider {
       ) {
         continue;
       }
-      if (item.extendedProperties?.private?.readyForTuesdayTaskId) {
+      if (
+        item.extendedProperties?.private?.readyForTuesdayTaskId ||
+        item.extendedProperties?.private?.readyForTuesdayType === 'night_guard'
+      ) {
         continue;
       }
       const start = item.start?.dateTime;

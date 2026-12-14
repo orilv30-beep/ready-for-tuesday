@@ -1,12 +1,23 @@
-import { useState } from 'react';
-import { CalendarCheck2, CalendarClock, CheckCircle2, ClipboardList, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  CalendarCheck2,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
+  Moon,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useNightGuardStatus } from '../../hooks/useNightGuardStatus';
 import { isMidweekDay } from '../../lib/dateUtils';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
+import { getWeekNightSummary } from '../../lib/nightGuardEngine';
 import { useSprint } from '../../store/SprintContext';
 import type { AppTab, Task } from '../../types';
 import { CalendarView } from '../calendar/CalendarView';
 import { ObligationOverrideModal } from '../modals/ObligationOverrideModal';
+import { NightGuardCard } from '../night/NightGuardCard';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -24,6 +35,8 @@ export interface TodayViewProps {
   onStartFocus: (taskId: string) => void;
   onOpenWrapUp: () => void;
   onOpenCalendarSettings?: () => void;
+  onOpenNightGuard?: () => void;
+  onOpenNightSettings?: () => void;
 }
 
 function dedupeById(list: Task[]): Task[] {
@@ -40,6 +53,8 @@ export function TodayView({
   onStartFocus,
   onOpenWrapUp,
   onOpenCalendarSettings,
+  onOpenNightGuard,
+  onOpenNightSettings,
 }: TodayViewProps) {
   const {
     asyncState,
@@ -47,6 +62,7 @@ export function TodayView({
     activeSprint,
     tasks,
     parkingLot,
+    nightLogs,
     progress,
     activeTask,
     obligationOverrideActive,
@@ -60,12 +76,21 @@ export function TodayView({
     deleteParkingLotItem,
     grantObligationOverride,
     revokeObligationOverride,
+    cancelNightGuardOverride,
     loadExampleSprint,
     resetAllData,
   } = useSprint();
 
+  const nightGuard = useNightGuardStatus();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [overrideModalOpen, setOverrideModalOpen] = useState(false);
+
+  const nightSummary = useMemo(
+    () =>
+      getWeekNightSummary(nightLogs, settings.night_guard.active_days),
+    [nightLogs, settings.night_guard.active_days],
+  );
+  const midweek = useMemo(() => isMidweekDay(), []);
 
   if (asyncState.status === 'loading' || asyncState.status === 'idle') {
     return <LoadingSkeleton variant="today" />;
@@ -84,12 +109,85 @@ export function TodayView({
     );
   }
 
+  const handleOpenNightScreen = () => {
+    if (onOpenNightGuard) {
+      onOpenNightGuard();
+    } else {
+      window.location.hash = 'night-guard';
+    }
+  };
+
+  const handleOpenNightSettings = () => {
+    if (onOpenNightSettings) {
+      onOpenNightSettings();
+    } else if (onOpenCalendarSettings) {
+      onOpenCalendarSettings();
+    }
+  };
+
   if (!activeSprint) {
+    const openParkingItems = parkingLot.filter((item) => !item.processed);
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         {actionError && (
           <ErrorBanner message={actionError} onDismiss={clearActionError} />
         )}
+
+        {midweek && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#C49A6C]/50 bg-[#FBF4EA] px-4 py-2.5 text-xs sm:text-sm text-[#5E5045]">
+            <div className="flex items-center gap-2">
+              <Moon className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+              <span>
+                <strong className="text-[#2E241C]">מצב אמצע שבוע:</strong> שומר הלילה ומגרסת ההסחות פעילים ושומרים מחשבות למוצ&quot;ש.
+              </span>
+            </div>
+          </div>
+        )}
+
+        <NightGuardCard
+          status={nightGuard.status}
+          config={settings.night_guard}
+          summary={nightSummary}
+          todayLog={nightGuard.todayLog}
+          onOpenNightScreen={handleOpenNightScreen}
+          onOpenNightSettings={handleOpenNightSettings}
+          onCancelOverride={cancelNightGuardOverride}
+        />
+
+        <ParkingLotBar onAddItem={(text) => addParkingLotItem(text)} />
+
+        {openParkingItems.length > 0 && (
+          <Card variant="default" padding="md" className="space-y-2.5 text-start">
+            <h3 className="text-xs sm:text-sm font-bold text-[#2E241C]">
+              פריטים שמחכים לספרינט מוצ&quot;ש ({openParkingItems.length})
+            </h3>
+            <ul className="space-y-1.5">
+              {openParkingItems.slice(0, 6).map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E2D6C5]/70 bg-[#FAF6F0] px-3 py-2 text-xs text-[#2E241C]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void toggleParkingLotProcessed(item.id)}
+                    className="min-w-0 flex-1 text-start hover:underline cursor-pointer"
+                  >
+                    {item.text}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteParkingLotItem(item.id)}
+                    aria-label={`מחק ${item.text}`}
+                    className="rounded-lg p-1 text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <EmptyState
           icon={<SprintShoeIcon className="h-6 w-6" />}
           title="עדיין לא נבנה ספרינט לשבוע הזה"
@@ -134,6 +232,27 @@ export function TodayView({
 
   const mainContent = (
     <div className="space-y-5">
+      {nightGuard.status.phase === 'warning' && !nightGuard.todayLog && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4A77A] bg-[#FBF4EA] px-4 py-3 text-start">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Moon className="h-4.5 w-4.5 shrink-0 text-[#6B4423] mt-0.5" aria-hidden="true" />
+            <div className="text-xs sm:text-sm text-[#2E241C]">
+              <span className="font-bold">
+                שלב נחיתה פעיל (
+                <span dir="ltr" className="tabular-nums">
+                  {settings.night_guard.warning_time}
+                </span>
+                ):
+              </span>{' '}
+              בעוד זמן קצר Safari ונגני הווידאו יינעלו.
+            </div>
+          </div>
+          <Button variant="primary" size="sm" onClick={handleOpenNightScreen}>
+            פתח טקס כיבוי
+          </Button>
+        </div>
+      )}
+
       <SprintProgressPair progress={progress} />
 
       {showMidweekBanner && (
@@ -235,6 +354,16 @@ export function TodayView({
       />
 
       <ParkingLotBar onAddItem={(text) => addParkingLotItem(text)} />
+
+      <NightGuardCard
+        status={nightGuard.status}
+        config={settings.night_guard}
+        summary={nightSummary}
+        todayLog={nightGuard.todayLog}
+        onOpenNightScreen={handleOpenNightScreen}
+        onOpenNightSettings={handleOpenNightSettings}
+        onCancelOverride={cancelNightGuardOverride}
+      />
     </div>
   );
 

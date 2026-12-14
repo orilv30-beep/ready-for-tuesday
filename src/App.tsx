@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatHebrewFullDate, getSprintDayDateIso, getTodaySprintDayKey } from './lib/dateUtils';
+import { useNightGuardStatus } from './hooks/useNightGuardStatus';
 import { SprintProvider, useSprint } from './store/SprintContext';
 import type { AppTab } from './types';
 import { BacklogView } from './components/backlog/BacklogView';
@@ -11,13 +12,26 @@ import { MondayWrapUpModal } from './components/modals/MondayWrapUpModal';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { MidweekView } from './components/midweek/MidweekView';
 import { MotzashWizardView } from './components/motzash/MotzashWizardView';
+import { NightGuardScreen } from './components/night/NightGuardScreen';
 import { TodayView } from './components/today/TodayView';
 
 function AppShell() {
-  const { activeSprint, activeFocusSession, startFocusSession } = useSprint();
+  const {
+    settings,
+    activeSprint,
+    activeFocusSession,
+    startFocusSession,
+    logNightOutcome,
+    activateNightGuardOverride,
+    cancelNightGuardOverride,
+    addParkingLotItem,
+  } = useSprint();
+  const nightGuard = useNightGuardStatus();
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsFocusSection, setSettingsFocusSection] = useState<'general' | 'calendar'>('general');
+  const [settingsFocusSection, setSettingsFocusSection] = useState<
+    'general' | 'calendar' | 'night_guard'
+  >('general');
   const [wrapUpOpen, setWrapUpOpen] = useState(false);
 
   if (activeFocusSession) {
@@ -43,54 +57,98 @@ function AppShell() {
     setSettingsOpen(true);
   };
 
+  const openNightGuardSettings = () => {
+    setSettingsFocusSection('night_guard');
+    setSettingsOpen(true);
+  };
+
+  const showNightGuardScreen =
+    nightGuard.isHashForced ||
+    nightGuard.manualOpen ||
+    (!nightGuard.status.is_override_active &&
+      (nightGuard.status.phase === 'locked' ||
+        nightGuard.status.phase === 'sleep') &&
+      !nightGuard.todayLog &&
+      !nightGuard.isOverlaySnoozed);
+
   return (
     <>
-      <DesktopShell
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        hasActiveSprint={Boolean(activeSprint)}
-        onOpenSettings={openGeneralSettings}
-        onOpenWrapUp={() => setWrapUpOpen(true)}
-        header={
-          <AppHeader
-            activeTab={activeTab}
-            dateLabel={dateLabel}
-            hasActiveStudioProject={Boolean(activeSprint?.has_active_studio_project)}
-            hasActiveSprint={Boolean(activeSprint)}
-            onOpenSettings={openGeneralSettings}
-            onOpenWrapUp={() => setWrapUpOpen(true)}
-          />
-        }
-      >
-        {activeTab === 'today' && (
-          <TodayView
-            onNavigateTab={setActiveTab}
-            onStartFocus={handleStartFocus}
-            onOpenWrapUp={() => setWrapUpOpen(true)}
-            onOpenCalendarSettings={openCalendarSettings}
-          />
-        )}
-        {activeTab === 'midweek' && (
-          <MidweekView
-            onStartFocus={handleStartFocus}
-            onOpenCalendarSettings={openCalendarSettings}
-            onNavigateTab={setActiveTab}
-          />
-        )}
-        {activeTab === 'calendar' && (
-          <CalendarView
-            onStartFocus={handleStartFocus}
-            onOpenCalendarSettings={openCalendarSettings}
-          />
-        )}
-        {activeTab === 'motzash' && (
-          <MotzashWizardView
-            onComplete={() => setActiveTab('today')}
-            onOpenCalendarSettings={openCalendarSettings}
-          />
-        )}
-        {activeTab === 'backlog' && <BacklogView />}
-      </DesktopShell>
+      {showNightGuardScreen ? (
+        <NightGuardScreen
+          status={nightGuard.status}
+          config={settings.night_guard}
+          todayLog={nightGuard.todayLog}
+          cameFromSafari={nightGuard.cameFromSafari}
+          onLogOutcome={async (entry) => {
+            nightGuard.openNightGuardManually();
+            await logNightOutcome(entry);
+          }}
+          onActivateOverride={async (mode, password) => {
+            const res = await activateNightGuardOverride(mode, password);
+            if (res.ok) {
+              nightGuard.openNightGuardManually();
+            }
+            return res;
+          }}
+          onCancelOverride={cancelNightGuardOverride}
+          onAddParkingLotItem={(text) => addParkingLotItem(text)}
+          onCloseBack={nightGuard.closeNightGuardView}
+          onOpenSettings={openNightGuardSettings}
+        />
+      ) : (
+        <DesktopShell
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          hasActiveSprint={Boolean(activeSprint)}
+          nightPhase={nightGuard.status.phase}
+          onOpenNightGuard={nightGuard.openNightGuardManually}
+          onOpenSettings={openGeneralSettings}
+          onOpenWrapUp={() => setWrapUpOpen(true)}
+          header={
+            <AppHeader
+              activeTab={activeTab}
+              dateLabel={dateLabel}
+              hasActiveStudioProject={Boolean(activeSprint?.has_active_studio_project)}
+              hasActiveSprint={Boolean(activeSprint)}
+              nightPhase={nightGuard.status.phase}
+              onOpenNightGuard={nightGuard.openNightGuardManually}
+              onOpenSettings={openGeneralSettings}
+              onOpenWrapUp={() => setWrapUpOpen(true)}
+            />
+          }
+        >
+          {activeTab === 'today' && (
+            <TodayView
+              onNavigateTab={setActiveTab}
+              onStartFocus={handleStartFocus}
+              onOpenWrapUp={() => setWrapUpOpen(true)}
+              onOpenCalendarSettings={openCalendarSettings}
+              onOpenNightGuard={nightGuard.openNightGuardManually}
+              onOpenNightSettings={openNightGuardSettings}
+            />
+          )}
+          {activeTab === 'midweek' && (
+            <MidweekView
+              onStartFocus={handleStartFocus}
+              onOpenCalendarSettings={openCalendarSettings}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+          {activeTab === 'calendar' && (
+            <CalendarView
+              onStartFocus={handleStartFocus}
+              onOpenCalendarSettings={openCalendarSettings}
+            />
+          )}
+          {activeTab === 'motzash' && (
+            <MotzashWizardView
+              onComplete={() => setActiveTab('today')}
+              onOpenCalendarSettings={openCalendarSettings}
+            />
+          )}
+          {activeTab === 'backlog' && <BacklogView />}
+        </DesktopShell>
+      )}
 
       <SettingsModal
         isOpen={settingsOpen}

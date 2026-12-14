@@ -46,6 +46,11 @@
    * **התמודדות עם הסחות בטלפון (מגבלת PWA):** מכיוון שאפליקציית ווב אינה יכולה לנעול פיזית אפליקציות אחרות במערכת ההפעלה, המערכת תומכת ב:
      * זיהוי יציאה מהטאב (`visibilitychange` API) לעצירת הטיימר וסימון "הסחת דעת".
      * כפתור אופציונלי להפעלת קיצור דרך של מערכת ההפעלה (למשל `shortcuts://` באייפון להפעלת מצב Focus מובנה).
+6. **ערות מאוחרת ובזבוז זמן בלילות השבוע (א'–ה') ← שומר לילה ומנעול Mac אגרסיבי:**
+   * לוח זמנים מדורג עם ברירת מחדל: `23:00` התראת נחיתה, `23:15` נעילת אתרים מסיחים (בעיקר YouTube) ונגני וידאו/משחקים (`IINA`, `VLC`, `QuickTime Player`, `Steam`), `23:30` הרדמה אוטומטית של ה-Mac (`pmset sleepnow`) וחזרה כל 15 דקות עד `06:30`.
+   * מסך "נעילת לילה וטקס כיבוי" (`#night-guard?from=safari`) בגוון Warm Nordic כהה הכולל פריקת ראש למחר (`Parking Lot`), תיעוד עמידה בכיבוי/טריגרי חריגה, ורצועת מעקב אמצע-שבוע.
+   * **נעילת סיסמת שותף (Partner Password):** שמירת `override_password_salt` ו-`override_password_hash` (SHA-256 מומלח ללא שמירת סיסמה גלויה) לנעילת הגדרות, איפוס נתונים, מעקף במסך הלילה (`שעה אחת` / `שאר הלילה`), והסרה או שחרור חירום ב-Mac (`override.sh` ו-`~/Applications/שחרור שומר לילה.app`).
+   * מחולל מתקין מקומי ל-macOS (`LaunchAgent` + הפניית טאבים אקטיבית ב-Safari + חסימת `/etc/hosts` אופציונלית) לצד תזכורות Push ב-Google Calendar והנחיות "מצב בונקר" (Screen Time / Cold Turkey).
 
 ---
 
@@ -189,7 +194,9 @@
 ## 8. מודל נתונים (Data Model – PostgreSQL / Supabase)
 
 * **`UserSettings`**:
-  * `user_id`, `morning_peak_start` (`08:30`), `morning_peak_end` (`13:00`), `afternoon_end` (`19:00`), `daily_home_errands_cap_minutes` (`30`), `selected_calendar_ids[]`, `write_calendar_id`.
+  * `user_id`, `morning_peak_start` (`08:30`), `morning_peak_end` (`13:00`), `afternoon_end` (`19:00`), `daily_home_errands_cap_minutes` (`30`), `selected_calendar_ids[]`, `write_calendar_id`, `night_guard` (JSONB: שעות אזהרה/נעילה/שינה/פתיחה, דומיינים ואפליקציות לחסימה, `override_password_salt`/`override_password_hash` ו-`active_override_until`).
+* **`NightLogEntry`**:
+  * `user_id`, `night_date`, `status` (`on_time` | `minor_slip` | `late_night`), `closed_at`, `trigger` (`youtube` | `browsing` | `local_series` | `gaming` | `work_spillover` | `other`), `note`.
 * **`WeeklySprint`**:
   * `id`, `user_id`, `week_start_date`, `status` (`planning` | `active` | `completed`), `has_active_studio_project` (boolean), `motzash_completed_at`.
 * **`Task`**:

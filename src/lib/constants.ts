@@ -223,13 +223,21 @@ export function cloneDefaultNotificationSettings(): NotificationSettings {
   return { ...DEFAULT_NOTIFICATION_SETTINGS };
 }
 
-export const DEFAULT_SCHOOL_TASK_KEYWORDS: readonly string[] = [
+export const LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS: readonly string[] = [
   'שהייה',
   'שעת שהייה',
   'הכנת חומרים',
   'הכנה',
   'בניית חומרים',
   'תכנון',
+];
+
+export const DEFAULT_SCHOOL_TASK_KEYWORDS: readonly string[] = [
+  'שהייה',
+  'שעת שהייה',
+  'הכנת חומרים',
+  'בניית חומרים',
+  'הכנה לבגרות',
 ];
 
 export function cloneDefaultSchoolTaskKeywords(): string[] {

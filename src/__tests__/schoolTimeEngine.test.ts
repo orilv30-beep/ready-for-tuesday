@@ -12,6 +12,7 @@ import {
   DEFAULT_SCHOOL_TASK_KEYWORDS,
   DEFAULT_SETTINGS,
   DEFAULT_USER_ID,
+  LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS,
 } from '../lib/constants';
 import { combineDateAndTimeIso } from '../lib/dateUtils';
 import {
@@ -32,7 +33,10 @@ import {
 import { createExampleSprintSnapshot } from '../lib/seedData';
 import { getVisibleBankItems } from '../lib/taskBankEngine';
 import { TASK_BANK_SEED } from '../lib/taskBankSeed';
-import { validateSettings } from '../services/localStorageRepository';
+import {
+  validateAppSnapshot,
+  validateSettings,
+} from '../services/localStorageRepository';
 import type {
   CalendarEvent,
   FocusSession,
@@ -91,14 +95,30 @@ function makeBankItem(overrides: Partial<TaskBankItem> = {}): TaskBankItem {
 }
 
 describe('schoolTimeEngine - keyword and block detection', () => {
-  it('matches default keywords including substring matches and rejects non-school-task titles', () => {
-    expect(isSchoolTaskTitle('שעת שהייה')).toBe(true);
-    expect(isSchoolTaskTitle('הכנה לשיעור')).toBe(true);
-    expect(isSchoolTaskTitle('תכנון שבועי')).toBe(true);
-    expect(isSchoolTaskTitle('הכנת חומרים לכיתה ט')).toBe(true);
-    expect(isSchoolTaskTitle('בניית חומרים לבגרות')).toBe(true);
-    expect(isSchoolTaskTitle('שהייה')).toBe(true);
+  it('defines default keywords in the exact required order without generic preparation/planning words', () => {
+    expect(DEFAULT_SCHOOL_TASK_KEYWORDS).toEqual([
+      'שהייה',
+      'שעת שהייה',
+      'הכנת חומרים',
+      'בניית חומרים',
+      'הכנה לבגרות',
+    ]);
+  });
 
+  it('matches default keywords including substring matches and rejects non-school-task titles', () => {
+    expect(isSchoolTaskTitle('שהייה')).toBe(true);
+    expect(isSchoolTaskTitle('שעת שהייה')).toBe(true);
+    expect(isSchoolTaskTitle('הכנת חומרים')).toBe(true);
+    expect(isSchoolTaskTitle('הכנת חומרים לכיתה ט')).toBe(true);
+    expect(isSchoolTaskTitle('בניית חומרים')).toBe(true);
+    expect(isSchoolTaskTitle('בניית חומרים לבגרות')).toBe(true);
+    expect(isSchoolTaskTitle('הכנה לבגרות')).toBe(true);
+    expect(isSchoolTaskTitle('הכנה לבגרות באזרחות')).toBe(true);
+
+    expect(isSchoolTaskTitle('הכנה לשיעור')).toBe(false);
+    expect(isSchoolTaskTitle('תכנון שבועי')).toBe(false);
+    expect(isSchoolTaskTitle('הכנה')).toBe(false);
+    expect(isSchoolTaskTitle('תכנון')).toBe(false);
     expect(isSchoolTaskTitle('שיעור היסטוריה')).toBe(false);
     expect(isSchoolTaskTitle('פגישה')).toBe(false);
     expect(isSchoolTaskTitle('בית ספר')).toBe(false);
@@ -108,8 +128,10 @@ describe('schoolTimeEngine - keyword and block detection', () => {
   it('normalizes Hebrew niqqud, quotes, extra spaces, and handles empty strings and custom keywords', () => {
     // Niqqud + quotes + extra spaces
     expect(isSchoolTaskTitle('  שְׁעַת   "שְׁהַיְּיָה"  ')).toBe(true);
-    expect(isSchoolTaskTitle("הֲכָנָה לְשִׁיעוּר ט'")).toBe(true);
-    expect(isSchoolTaskTitle('  תִּכְנוּן   שְׁבוּעִי  ')).toBe(true);
+    expect(isSchoolTaskTitle('  הֲכָנָה   לְ"בַּגְרוּת"  ')).toBe(true);
+    expect(isSchoolTaskTitle("הֲכָנַת חוֹמָרִים לְכִתָּה ט'")).toBe(true);
+    expect(isSchoolTaskTitle("הֲכָנָה לְשִׁיעוּר ט'")).toBe(false);
+    expect(isSchoolTaskTitle('  תִּכְנוּן   שְׁבוּעִי  ')).toBe(false);
 
     // Empty title or empty keywords never match
     expect(isSchoolTaskTitle('')).toBe(false);
@@ -146,10 +168,30 @@ describe('schoolTimeEngine - keyword and block detection', () => {
     };
     expect(isSchoolTaskBlock(externalMatch)).toBe(true);
 
+    const bagrutMatch: CalendarEvent = {
+      id: 'gcal-2',
+      source: 'google_external',
+      title: 'הכנה לבגרות באזרחות',
+      start: '2026-12-15T11:00:00',
+      end: '2026-12-15T12:00:00',
+      is_locked: true,
+    };
+    expect(isSchoolTaskBlock(bagrutMatch)).toBe(true);
+
+    const nonMatchingExternal: CalendarEvent = {
+      id: 'gcal-3',
+      source: 'google_external',
+      title: 'הכנה לשיעור',
+      start: '2026-12-15T12:00:00',
+      end: '2026-12-15T13:00:00',
+      is_locked: true,
+    };
+    expect(isSchoolTaskBlock(nonMatchingExternal)).toBe(false);
+
     const taskSprintBlock: CalendarEvent = {
       id: 'block-task-1',
       source: 'sprint_block',
-      title: 'הכנה לשיעור היסטוריה',
+      title: 'הכנה לבגרות בהיסטוריה',
       start: '2026-12-13T09:00:00',
       end: '2026-12-13T09:45:00',
       is_locked: false,
@@ -238,6 +280,41 @@ describe('schoolTimeEngine - separate counting from personal free hours', () => 
     const settings = makeSettings();
     expect(calculateSchoolTaskMinutes(sundayIso, settings, [])).toBe(0);
     expect(getSchoolTaskBlocksForDate(sundayIso, settings, [])).toEqual([]);
+  });
+
+  it('does not count generic preparation/planning events as school time, while counting bagrut preparation', () => {
+    const wednesdayIso = '2026-12-16';
+    const settings = makeSettings();
+    const externalEvents: CalendarEvent[] = [
+      {
+        id: 'gcal-prep',
+        source: 'google_external',
+        title: 'הכנה לשיעור',
+        start: combineDateAndTimeIso(wednesdayIso, '09:00'),
+        end: combineDateAndTimeIso(wednesdayIso, '10:00'),
+        is_locked: true,
+      },
+      {
+        id: 'gcal-plan',
+        source: 'google_external',
+        title: 'תכנון שבועי',
+        start: combineDateAndTimeIso(wednesdayIso, '10:00'),
+        end: combineDateAndTimeIso(wednesdayIso, '10:45'),
+        is_locked: true,
+      },
+      {
+        id: 'gcal-bagrut',
+        source: 'google_external',
+        title: 'הכנה לבגרות באזרחות',
+        start: combineDateAndTimeIso(wednesdayIso, '11:00'),
+        end: combineDateAndTimeIso(wednesdayIso, '12:00'),
+        is_locked: true,
+      },
+    ];
+
+    const blocks = getSchoolTaskBlocksForDate(wednesdayIso, settings, externalEvents);
+    expect(blocks.map((b) => b.id)).toEqual(['gcal-bagrut']);
+    expect(calculateSchoolTaskMinutes(wednesdayIso, settings, externalEvents)).toBe(60);
   });
 });
 
@@ -604,5 +681,69 @@ describe('school time backup & legacy compatibility', () => {
     expect(migrated?.school_task_keywords).toEqual([
       ...DEFAULT_SCHOOL_TASK_KEYWORDS,
     ]);
+  });
+
+  it('migrates exact legacy default school_task_keywords to the new default while preserving customized lists', () => {
+    const snapshot = createExampleSprintSnapshot('2026-12-20');
+
+    // 1. Exact legacy default -> migrated to new default
+    const legacyDefaultSettings = {
+      ...snapshot.settings,
+      school_task_keywords: [...LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS],
+    };
+    const migratedSettings = validateSettings(legacyDefaultSettings);
+    expect(migratedSettings?.school_task_keywords).toEqual([
+      'שהייה',
+      'שעת שהייה',
+      'הכנת חומרים',
+      'בניית חומרים',
+      'הכנה לבגרות',
+    ]);
+
+    const migratedSnapshot = validateAppSnapshot({
+      ...snapshot,
+      settings: legacyDefaultSettings,
+    });
+    expect(migratedSnapshot?.settings.school_task_keywords).toEqual([
+      ...DEFAULT_SCHOOL_TASK_KEYWORDS,
+    ]);
+
+    const legacyBackupJson = JSON.stringify({
+      app: BACKUP_APP_ID,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: '2026-12-20T10:00:00.000Z',
+      snapshot: { ...snapshot, settings: legacyDefaultSettings },
+    });
+    const parsedBackup = parseAndValidateBackup(legacyBackupJson);
+    expect(parsedBackup.ok).toBe(true);
+    if (parsedBackup.ok) {
+      expect(parsedBackup.payload.snapshot.settings.school_task_keywords).toEqual([
+        ...DEFAULT_SCHOOL_TASK_KEYWORDS,
+      ]);
+    }
+
+    // 2. Customized lists (added, removed, reordered, or empty) -> preserved as-is
+    const extendedCustom = [...LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS, 'בדיקת מבחנים'];
+    expect(
+      validateSettings({ ...snapshot.settings, school_task_keywords: extendedCustom })
+        ?.school_task_keywords,
+    ).toEqual(extendedCustom);
+
+    const subsetCustom = ['שהייה', 'שעת שהייה', 'הכנת חומרים', 'הכנה', 'בניית חומרים'];
+    expect(
+      validateSettings({ ...snapshot.settings, school_task_keywords: subsetCustom })
+        ?.school_task_keywords,
+    ).toEqual(subsetCustom);
+
+    const reorderedCustom = [...LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS].reverse();
+    expect(
+      validateSettings({ ...snapshot.settings, school_task_keywords: reorderedCustom })
+        ?.school_task_keywords,
+    ).toEqual(reorderedCustom);
+
+    expect(
+      validateSettings({ ...snapshot.settings, school_task_keywords: [] })
+        ?.school_task_keywords,
+    ).toEqual([]);
   });
 });

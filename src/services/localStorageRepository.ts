@@ -31,6 +31,7 @@ import {
   DEFAULT_NIGHT_GUARD_SETTINGS,
   DEFAULT_NOTIFICATION_SETTINGS,
   DEFAULT_SETTINGS,
+  LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS,
 } from '../lib/constants';
 import { normalizeWeeklySchedule } from '../lib/scheduleEngine';
 import { createEmptySnapshot } from '../lib/seedData';
@@ -242,6 +243,15 @@ function isFocusOutcome(value: unknown): value is FocusOutcome {
 const HHMM_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+function isLegacyDefaultSchoolKeywords(keywords: readonly string[]): boolean {
+  if (keywords.length !== LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS.length) {
+    return false;
+  }
+  return keywords.every(
+    (keyword, index) => keyword === LEGACY_DEFAULT_SCHOOL_TASK_KEYWORDS[index],
+  );
+}
+
 function normalizeSchoolKeywordsSetting(raw: unknown): string[] {
   if (!Array.isArray(raw)) {
     return cloneDefaultSchoolTaskKeywords();
@@ -256,6 +266,9 @@ function normalizeSchoolKeywordsSetting(raw: unknown): string[] {
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(trimmed);
+  }
+  if (isLegacyDefaultSchoolKeywords(result)) {
+    return cloneDefaultSchoolTaskKeywords();
   }
   return result;
 }

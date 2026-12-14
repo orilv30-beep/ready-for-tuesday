@@ -129,8 +129,8 @@ export function Step3AnchorLock({
       )}
 
       <div className="flex items-center gap-2.5 pt-1">
-        <Button variant="outline" size="lg" onClick={onBack} disabled={submitting}>
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        <Button variant="outline" size="lg" onClick={onBack} disabled={submitting} className="shrink-0">
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>חזור</span>
         </Button>
         <Button
@@ -140,8 +140,9 @@ export function Step3AnchorLock({
           loading={submitting}
           disabled={!anchorTaskId}
           onClick={onConfirmLock}
+          className="min-w-0 flex-1"
         >
-          <Lock className="h-4 w-4" aria-hidden="true" />
+          <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>נעל ספרינט והתחל</span>
         </Button>
       </div>

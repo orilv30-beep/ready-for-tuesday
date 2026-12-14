@@ -37,18 +37,18 @@ export function AppHeader({
     <header className="sticky top-0 z-30 border-b border-[#DCCBB4] bg-[#FAF4E9]/92 backdrop-blur-md shadow-[0_2px_10px_rgba(74,45,20,0.05)]">
       <div className="h-1.5 w-full bg-wood-rail" aria-hidden="true" />
 
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <SprintBrandMedallion size="sm" variant="warm" />
-          <div className="min-w-0 text-start">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-sm sm:text-base font-bold text-[#2E241C] truncate">
+          <div className="min-w-0 flex-1 text-start">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-sm sm:text-base font-bold text-[#2E241C] shrink-0">
                 מוכן לשלישי
               </span>
-              <span className="text-xs text-[#8C7D70]" aria-hidden="true">
+              <span className="text-xs text-[#8C7D70] shrink-0" aria-hidden="true">
                 •
               </span>
-              <span className="text-xs sm:text-sm font-medium text-[#5E5045] truncate">
+              <span className="text-xs sm:text-sm font-medium text-[#5E5045] truncate min-w-0">
                 {TAB_SUBTITLES[activeTab]}
               </span>
             </div>
@@ -56,7 +56,7 @@ export function AppHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {hasActiveStudioProject && (
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E7C6B3] bg-[#F4E1D5] px-3 py-1 text-xs font-medium text-[#A65E3E] shadow-2xs">
               <Headphones className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

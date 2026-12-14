@@ -162,7 +162,7 @@ export function ObligationGateSection({
 
                       <p
                         className={[
-                          'text-sm font-medium leading-snug',
+                          'min-w-0 flex-1 text-sm font-medium leading-snug break-words',
                           isDone ? 'line-through text-[#8C7D70]' : 'text-[#2E241C]',
                         ].join(' ')}
                       >
@@ -178,7 +178,7 @@ export function ObligationGateSection({
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-end gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                       <HatBadge hat="personal_projects" />
                       {!isDone && (
                         <button

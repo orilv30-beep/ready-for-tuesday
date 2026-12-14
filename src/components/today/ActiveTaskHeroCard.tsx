@@ -30,21 +30,21 @@ export function ActiveTaskHeroCard({
       </div>
 
       <Card variant="wood" padding="md" className="space-y-3.5">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <HatBadge hat={task.hat} tier={task.tier} size="md" />
           <button
             type="button"
             onClick={() => onToggleDone(task.id)}
             title="סמן משימה כהושלמה"
             aria-label="סמן משימה כהושלמה"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#C4A886] bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-medium text-[#523319] shadow-2xs hover:bg-white transition-colors cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#C4A886] bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-medium text-[#523319] shadow-2xs hover:bg-white transition-colors cursor-pointer"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
             <span>סמן כהושלם</span>
           </button>
         </div>
 
-        <h3 className="text-base sm:text-lg font-bold text-[#2E241C] leading-snug">
+        <h3 className="text-base sm:text-lg font-bold text-[#2E241C] leading-snug break-words">
           {task.title}
         </h3>
 

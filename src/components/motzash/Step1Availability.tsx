@@ -156,20 +156,56 @@ export function Step1Availability({
             <span>הוסף חסימת יומן ידנית</span>
           </Button>
           {showManualForm && (
-            <form onSubmit={handleManualSubmit} className="mt-2 grid grid-cols-1 sm:grid-cols-4 gap-2 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5">
+            <form onSubmit={handleManualSubmit} className="mt-2 space-y-2.5 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5">
               {manualError && (
-                <p role="alert" className="col-span-1 sm:col-span-4 text-xs font-medium text-[#B44332]">
+                <p role="alert" className="text-xs font-medium text-[#B44332]">
                   {manualError}
                 </p>
               )}
-              <input type="text" value={blockTitle} onChange={(e) => setBlockTitle(e.target.value)} placeholder="כותרת החסימה..." className="col-span-1 sm:col-span-4 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs" />
-              <select value={blockDay} onChange={(e) => setBlockDay(e.target.value as SprintDayKey)} className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs">
-                <option value="sunday">ראשון</option>
-                <option value="monday">שני</option>
-              </select>
-              <input type="time" dir="ltr" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
-              <input type="time" dir="ltr" value={blockEnd} onChange={(e) => setBlockEnd(e.target.value)} className="h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs tabular-nums" />
-              <Button type="submit" variant="primary" size="sm">הוסף</Button>
+              <input
+                type="text"
+                value={blockTitle}
+                onChange={(e) => setBlockTitle(e.target.value)}
+                placeholder="כותרת החסימה..."
+                aria-label="כותרת החסימה"
+                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs"
+              />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+                <label className="block space-y-1 col-span-2 sm:col-span-1 min-w-0">
+                  <span className="block text-[11px] font-medium text-[#5E5045]">יום</span>
+                  <select
+                    value={blockDay}
+                    onChange={(e) => setBlockDay(e.target.value as SprintDayKey)}
+                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs"
+                  >
+                    <option value="sunday">ראשון</option>
+                    <option value="monday">שני</option>
+                  </select>
+                </label>
+                <label className="block space-y-1 min-w-0">
+                  <span className="block text-[11px] font-medium text-[#5E5045]">משעה</span>
+                  <input
+                    type="time"
+                    dir="ltr"
+                    value={blockStart}
+                    onChange={(e) => setBlockStart(e.target.value)}
+                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs tabular-nums"
+                  />
+                </label>
+                <label className="block space-y-1 min-w-0">
+                  <span className="block text-[11px] font-medium text-[#5E5045]">עד שעה</span>
+                  <input
+                    type="time"
+                    dir="ltr"
+                    value={blockEnd}
+                    onChange={(e) => setBlockEnd(e.target.value)}
+                    className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs tabular-nums"
+                  />
+                </label>
+                <Button type="submit" variant="primary" size="sm" className="col-span-2 sm:col-span-1 h-10 sm:h-9">
+                  הוסף
+                </Button>
+              </div>
             </form>
           )}
         </div>

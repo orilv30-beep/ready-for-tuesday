@@ -12,12 +12,12 @@ export function SprintProgressPair({ progress }: SprintProgressPairProps) {
       <Card
         variant="default"
         padding="sm"
-        className="text-start border-t-2 border-t-[#7C502B]/70 transition-shadow hover:shadow-[0_6px_16px_rgba(74,45,20,0.09)]"
+        className="flex flex-col justify-between text-start border-t-2 border-t-[#7C502B]/70 transition-shadow hover:shadow-[0_6px_16px_rgba(74,45,20,0.09)]"
       >
         <p className="text-xs sm:text-sm font-bold text-[#2E241C] leading-snug">
           חובות השבוע (שלישי–שישי)
         </p>
-        <div className="mt-2.5 flex items-center gap-2.5">
+        <div className="mt-2.5 flex items-center gap-2 sm:gap-2.5">
           <ProgressRing
             percent={progress.must_percent}
             size={52}
@@ -41,12 +41,12 @@ export function SprintProgressPair({ progress }: SprintProgressPairProps) {
       <Card
         variant="default"
         padding="sm"
-        className="text-start border-t-2 border-t-[#C49A6C]/80 transition-shadow hover:shadow-[0_6px_16px_rgba(74,45,20,0.09)]"
+        className="flex flex-col justify-between text-start border-t-2 border-t-[#C49A6C]/80 transition-shadow hover:shadow-[0_6px_16px_rgba(74,45,20,0.09)]"
       >
         <p className="text-xs sm:text-sm font-bold text-[#2E241C] leading-snug">
           מקדמה לשבוע הבא (בופר)
         </p>
-        <div className="mt-2.5 flex items-center gap-2.5">
+        <div className="mt-2.5 flex items-center gap-2 sm:gap-2.5">
           <ProgressRing
             percent={progress.buffer_percent}
             size={52}

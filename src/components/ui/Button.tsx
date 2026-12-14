@@ -22,9 +22,9 @@ const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-8 px-3 text-xs rounded-lg gap-1.5',
-  md: 'h-10 px-4 text-sm rounded-xl gap-2',
-  lg: 'h-12 px-5 text-base rounded-xl gap-2.5 font-semibold',
+  sm: 'min-h-8 px-3 py-1.5 text-xs rounded-lg gap-1.5',
+  md: 'min-h-10 px-4 py-2 text-sm rounded-xl gap-2',
+  lg: 'min-h-12 px-5 py-2.5 text-base rounded-xl gap-2.5 font-semibold',
 };
 
 export function Button({
@@ -45,7 +45,7 @@ export function Button({
       type={type}
       disabled={isDisabled}
       className={[
-        'inline-flex items-center justify-center font-medium transition-all duration-150',
+        'inline-flex items-center justify-center font-medium leading-snug text-center transition-all duration-150',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B4423]',
         'disabled:opacity-55 disabled:cursor-not-allowed disabled:transform-none cursor-pointer select-none',
         VARIANT_CLASSES[variant],

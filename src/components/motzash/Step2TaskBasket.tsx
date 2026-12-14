@@ -164,12 +164,12 @@ export function Step2TaskBasket({
       <CapacityCheckCard capacity={capacity} hasActiveStudioProject={hasActiveStudioProject} />
 
       <div className="flex items-center gap-2.5 pt-1">
-        <Button variant="outline" size="lg" onClick={onBack}>
-          <ChevronRight className="h-4 w-4" aria-hidden="true" /><span>חזור</span>
+        <Button variant="outline" size="lg" onClick={onBack} className="shrink-0">
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" /><span>חזור</span>
         </Button>
-        <Button variant="primary" size="lg" fullWidth disabled={selectedTaskIds.length === 0} onClick={onNext}>
+        <Button variant="primary" size="lg" fullWidth disabled={selectedTaskIds.length === 0} onClick={onNext} className="min-w-0 flex-1">
           <span>המשך לשלב 3: נעילת משימת הזנקה</span>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
         </Button>
       </div>
     </div>

@@ -33,7 +33,7 @@ export function CalendarDateHeader({
     <div className="rounded-2xl border border-[#E2D6C5] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(46,36,28,0.04)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 text-start">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className={embedded ? 'text-base font-bold text-[#2E241C]' : 'text-lg font-bold text-[#2E241C]'}>
               {formattedDate}
             </h2>

@@ -163,7 +163,7 @@ export function NightGuardScreen({
   return (
     <div className="min-h-dvh bg-[#1D1713] text-[#FAF6F0] flex flex-col justify-between px-4 py-6 sm:px-6 sm:py-8">
       <div className="mx-auto w-full max-w-xl space-y-5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#3D3128] bg-[#28201A] px-3 py-1.5 text-xs font-medium text-[#D6AE80]">
             <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>שומר לילה • מוכן לשלישי</span>
@@ -172,7 +172,7 @@ export function NightGuardScreen({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-1.5 text-xs font-medium text-[#D8CFC5] hover:bg-[#332922] transition-colors cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-1.5 text-xs font-medium text-[#D8CFC5] hover:bg-[#332922] transition-colors cursor-pointer"
           >
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
             <span>הגדרות לילה</span>
@@ -535,7 +535,7 @@ export function NightGuardScreen({
                       <button
                         type="button"
                         onClick={() => setOverrideMode('one_hour')}
-                        className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        className={`rounded-xl border px-3 py-2 text-xs font-medium leading-snug transition-colors cursor-pointer ${
                           overrideMode === 'one_hour'
                             ? 'border-[#C49A6C] bg-[#3A2E25] text-[#FAF6F0]'
                             : 'border-[#3D3128] bg-[#28201A] text-[#A89B8E]'
@@ -546,7 +546,7 @@ export function NightGuardScreen({
                       <button
                         type="button"
                         onClick={() => setOverrideMode('rest_of_night')}
-                        className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        className={`rounded-xl border px-3 py-2 text-xs font-medium leading-snug transition-colors cursor-pointer ${
                           overrideMode === 'rest_of_night'
                             ? 'border-[#C49A6C] bg-[#3A2E25] text-[#FAF6F0]'
                             : 'border-[#3D3128] bg-[#28201A] text-[#A89B8E]'
@@ -579,7 +579,7 @@ export function NightGuardScreen({
                       }}
                       placeholder="הזן סיסמת שותף..."
                       aria-label="סיסמת שותף לנטרול זמני"
-                      className="w-full rounded-xl border border-[#3D3128] bg-[#28201A] px-3 py-2 text-sm text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
+                      className="w-full min-w-0 h-10 rounded-xl border border-[#3D3128] bg-[#28201A] px-3 text-sm text-[#FAF6F0] placeholder:text-[#8C7D70] focus:border-[#C49A6C] focus:outline-none"
                     />
 
                     <Button

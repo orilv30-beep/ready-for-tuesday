@@ -41,7 +41,7 @@ export function TimelineBlockCard({
                 {startLabel}–{endLabel}
               </span>
             </div>
-            <p className="mt-1 text-sm font-semibold text-[#2E241C] leading-snug line-clamp-2">
+            <p className="mt-1 text-sm font-semibold text-[#2E241C] leading-snug line-clamp-2 break-words">
               {event.title}
             </p>
           </div>
@@ -83,7 +83,7 @@ export function TimelineBlockCard({
             {isBuffer && <HatBadge tier="buffer_next_week" size="sm" showIcon={false} />}
           </div>
 
-          <p className="mt-1.5 text-sm font-bold text-[#2E241C] leading-snug">{event.title}</p>
+          <p className="mt-1.5 text-sm font-bold text-[#2E241C] leading-snug break-words">{event.title}</p>
 
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5E5045]">
             <span dir="ltr" className="tabular-nums font-medium">

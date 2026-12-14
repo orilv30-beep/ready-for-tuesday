@@ -65,7 +65,7 @@ export function DayTimeline({
 
   return (
     <Card variant="default" padding="sm">
-      <div className="mb-2.5 flex items-center justify-between gap-2 px-1 text-xs text-[#8C7D70]">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#8C7D70]">
         <span>ציר זמן יומי</span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF6F0] border border-[#E2D6C5] px-2.5 py-0.5 text-[11px] font-medium text-[#6B4423]">
           שיא הריכוז:{' '}

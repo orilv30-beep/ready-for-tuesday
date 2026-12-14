@@ -148,7 +148,7 @@ export function NightGuardCard({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2D6C5]/80 bg-[#FAF6F0] px-3 py-2.5">
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {summary.cells.map((cell) => {
             const logStatus = cell.log?.status;
             const cellStyle =

@@ -378,7 +378,7 @@ export function SettingsModal({
       subtitle="חלונות אנרגיה, תקרת סידורים, סנכרון Google Calendar וניהול נתונים"
       size="md"
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             ביטול
           </Button>
@@ -397,35 +397,35 @@ export function SettingsModal({
 
         <section className="space-y-3 rounded-xl border border-[#E2D6C5] bg-white p-3.5">
           <h3 className="text-sm font-bold text-[#2E241C]">חלונות אנרגיה ותקרת סידורים</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-[#5E5045]">תחילת בוקר</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <label className="block space-y-1 min-w-0">
+              <span className="block text-[11px] font-medium text-[#5E5045]">תחילת בוקר</span>
               <input
                 type="time"
                 dir="ltr"
                 value={morningStart}
                 onChange={(e) => setMorningStart(e.target.value)}
-                className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
               />
             </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-[#5E5045]">סיום בוקר</span>
+            <label className="block space-y-1 min-w-0">
+              <span className="block text-[11px] font-medium text-[#5E5045]">סיום בוקר</span>
               <input
                 type="time"
                 dir="ltr"
                 value={morningEnd}
                 onChange={(e) => setMorningEnd(e.target.value)}
-                className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
               />
             </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-[#5E5045]">סיום יום</span>
+            <label className="block space-y-1 min-w-0">
+              <span className="block text-[11px] font-medium text-[#5E5045]">סיום יום</span>
               <input
                 type="time"
                 dir="ltr"
                 value={afternoonEnd}
                 onChange={(e) => setAfternoonEnd(e.target.value)}
-                className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
               />
             </label>
           </div>
@@ -460,39 +460,39 @@ export function SettingsModal({
                 זמני העבודה הפנויים מזוהים רק בשעות היום; שעות הערב אחרי האיסוף נשמרות פנויות.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">תחילת יום (ג׳–ו׳)</span>
+            <div className="grid grid-cols-2 gap-2.5 items-end">
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">תחילת יום (ג׳–ו׳)</span>
                 <input
                   type="time"
                   dir="ltr"
                   value={midweekWorkStart}
                   onChange={(e) => setMidweekWorkStart(e.target.value)}
-                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
                 />
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">שעת איסוף / סוף יום</span>
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">שעת איסוף / סוף יום</span>
                 <input
                   type="time"
                   dir="ltr"
                   value={midweekPickupTime}
                   onChange={(e) => setMidweekPickupTime(e.target.value)}
-                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
                 />
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">שישי עד</span>
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">שישי עד</span>
                 <input
                   type="time"
                   dir="ltr"
                   value={midweekFridayEnd}
                   onChange={(e) => setMidweekFridayEnd(e.target.value)}
-                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
                 />
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">חלון מינימלי (דק׳)</span>
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">חלון מינימלי (דק׳)</span>
                 <input
                   type="number"
                   dir="ltr"
@@ -501,7 +501,7 @@ export function SettingsModal({
                   step={5}
                   value={midweekMinPocket}
                   onChange={(e) => setMidweekMinPocket(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[#E2D6C5] bg-white px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-sm text-[#2E241C] tabular-nums"
                 />
               </label>
             </div>
@@ -518,7 +518,7 @@ export function SettingsModal({
               value={shortcutUrl}
               onChange={(e) => setShortcutUrl(e.target.value)}
               placeholder="shortcuts://run-shortcut?name=Focus"
-              className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 py-1.5 text-xs sm:text-sm text-[#2E241C] placeholder:text-[#8C7D70]"
+              className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-3 text-xs sm:text-sm text-[#2E241C] placeholder:text-[#8C7D70]"
             />
           </label>
         </section>
@@ -806,7 +806,7 @@ export function SettingsModal({
                         , צור פרויקט והפעל את <strong>Google Calendar API</strong> תחת{' '}
                         <code
                           dir="ltr"
-                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
                         >
                           APIs &amp; Services → Library
                         </code>
@@ -816,21 +816,21 @@ export function SettingsModal({
                         תחת{' '}
                         <code
                           dir="ltr"
-                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
                         >
                           Google Auth platform → Audience
                         </code>{' '}
                         (או{' '}
                         <code
                           dir="ltr"
-                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
                         >
                           OAuth consent screen
                         </code>
                         ), בחר{' '}
                         <code
                           dir="ltr"
-                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
                         >
                           External
                         </code>{' '}
@@ -840,7 +840,7 @@ export function SettingsModal({
                         תחת{' '}
                         <code
                           dir="ltr"
-                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
                         >
                           Credentials → Create Credentials → OAuth client ID
                         </code>
@@ -851,7 +851,7 @@ export function SettingsModal({
                         העתק את ה-<strong>Client ID</strong> (מסתיים ב-
                         <code
                           dir="ltr"
-                          className="inline-block rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
+                          className="inline-block max-w-full break-words whitespace-normal rounded border border-[#E2D6C5] bg-white px-1 py-0.5 text-[11px]"
                         >
                           .apps.googleusercontent.com
                         </code>
@@ -911,7 +911,7 @@ export function SettingsModal({
                       }}
                       placeholder="הזן סיסמת שותף..."
                       aria-label="סיסמת שותף לאישור איפוס נתונים"
-                      className="w-full h-8 rounded-lg border border-[#E5B8B0] bg-white px-2.5 text-xs text-[#2E241C]"
+                      className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E5B8B0] bg-white px-2.5 text-xs text-[#2E241C]"
                     />
                     {resetPasswordError && (
                       <p role="alert" className="text-[11px] font-medium text-[#8E2F21]">

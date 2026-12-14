@@ -121,7 +121,7 @@ export function MidweekPocketCard({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <Button
                     variant="outline"
                     size="sm"
@@ -163,7 +163,7 @@ export function MidweekPocketCard({
                 handleScheduleExtra(e.target.value);
               }
             }}
-            className="w-full h-9 rounded-lg border border-[#DECBB4] bg-[#FFFDF9] px-2.5 text-xs text-[#5E5045]"
+            className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FFFDF9] px-2.5 text-xs text-[#5E5045]"
           >
             <option value="">+ בחר משימה אחרת מהמחסן לשיבוץ בחלון זה...</option>
             {otherOpenTasks.map((t) => (

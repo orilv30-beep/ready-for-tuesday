@@ -247,9 +247,9 @@ export function MidweekView({
                 {hoursError}
               </p>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 items-end">
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
                   תחילת יום (ג׳–ו׳)
                 </span>
                 <input
@@ -257,11 +257,11 @@ export function MidweekView({
                   dir="ltr"
                   value={workStartInput}
                   onChange={(e) => setWorkStartInput(e.target.value)}
-                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2.5 text-xs sm:text-sm tabular-nums"
                 />
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
                   שעת איסוף / סוף יום
                 </span>
                 <input
@@ -269,11 +269,11 @@ export function MidweekView({
                   dir="ltr"
                   value={pickupInput}
                   onChange={(e) => setPickupInput(e.target.value)}
-                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2.5 text-xs sm:text-sm tabular-nums"
                 />
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
                   יום שישי עד
                 </span>
                 <input
@@ -281,17 +281,17 @@ export function MidweekView({
                   dir="ltr"
                   value={fridayInput}
                   onChange={(e) => setFridayInput(e.target.value)}
-                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs sm:text-sm tabular-nums"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2.5 text-xs sm:text-sm tabular-nums"
                 />
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-[#5E5045]">
+              <label className="block space-y-1 min-w-0">
+                <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
                   חלון מינימלי (דק&apos;)
                 </span>
                 <select
                   value={minPocketInput}
                   onChange={(e) => setMinPocketInput(Number(e.target.value))}
-                  className="w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs"
+                  className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#DECBB4] bg-[#FAF6F0] px-2 text-xs"
                 >
                   <option value={15}>15 דק&apos;</option>
                   <option value={20}>20 דק&apos;</option>
@@ -372,7 +372,7 @@ export function MidweekView({
       <div
         role="tablist"
         aria-label="ימי המשך השבוע"
-        className="grid grid-cols-4 gap-2"
+        className="grid grid-cols-4 gap-1.5 sm:gap-2"
       >
         {dayPlans.map((plan) => {
           const isSelected = plan.day_key === activeDayPlan?.day_key;
@@ -384,7 +384,7 @@ export function MidweekView({
               aria-selected={isSelected}
               onClick={() => setSelectedDay(plan.day_key)}
               className={[
-                'flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl border px-2.5 py-2 text-xs font-medium transition-all cursor-pointer',
+                'min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl border px-2 sm:px-2.5 py-2 text-xs font-medium transition-all cursor-pointer',
                 isSelected
                   ? 'border-[#C49A6C] bg-[#FAF5EC] text-[#3E2412] font-bold shadow-xs'
                   : 'border-[#DFCDBA] bg-[#FFFDF9] text-[#5E5045] hover:bg-[#F3EBDC]',

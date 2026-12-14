@@ -49,14 +49,14 @@ export function BacklogTaskRow({
               דק&apos;
             </span>
             {task.first_micro_step && (
-              <span className="truncate max-w-[220px] text-[11px] text-[#8C7D70]">
+              <span className="truncate max-w-full text-[11px] text-[#8C7D70]">
                 צעד ראשון: {task.first_micro_step}
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => onToggleInSprint(task.id)}

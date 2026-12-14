@@ -338,7 +338,7 @@ export function NightGuardSettingsSection({
                 }}
                 placeholder="סיסמה חדשה (לפחות 4 תווים)"
                 aria-label="סיסמת שותף חדשה"
-                className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
               <input
                 type="password"
@@ -356,7 +356,7 @@ export function NightGuardSettingsSection({
                 }}
                 placeholder="אימות סיסמה"
                 aria-label="אימות סיסמת שותף"
-                className="h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
             </div>
             <Button
@@ -397,7 +397,7 @@ export function NightGuardSettingsSection({
                 {unlockError}
               </p>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="password"
                 dir="ltr"
@@ -414,12 +414,13 @@ export function NightGuardSettingsSection({
                 }}
                 placeholder="הזן סיסמת שותף..."
                 aria-label="הזן סיסמת שותף לשחרור עריכה"
-                className="min-w-0 flex-1 h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+                className="w-full min-w-0 flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
               />
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
+                className="h-10 sm:h-9 shrink-0"
                 onClick={handleUnlockEditing}
               >
                 <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -467,7 +468,7 @@ export function NightGuardSettingsSection({
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="סיסמה חדשה (לפחות 4 תווים)"
                     aria-label="סיסמה חדשה"
-                    className="h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
+                    className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
                   />
                   <input
                     type="password"
@@ -476,7 +477,7 @@ export function NightGuardSettingsSection({
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="אימות סיסמה חדשה"
                     aria-label="אימות סיסמה חדשה"
-                    className="h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
+                    className="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C]"
                   />
                 </div>
                 <Button
@@ -538,9 +539,9 @@ export function NightGuardSettingsSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[#5E5045]">
+        <div className="grid grid-cols-2 gap-2.5 items-end">
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
               התראת נחיתה
             </span>
             <input
@@ -551,11 +552,11 @@ export function NightGuardSettingsSection({
               onChange={(e) =>
                 onChange({ ...draft, warning_time: e.target.value })
               }
-              className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+              className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
             />
           </label>
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[#5E5045]">
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
               נעילת Safari
             </span>
             <input
@@ -564,11 +565,11 @@ export function NightGuardSettingsSection({
               disabled={controlsLocked}
               value={draft.lock_time}
               onChange={(e) => onChange({ ...draft, lock_time: e.target.value })}
-              className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+              className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
             />
           </label>
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[#5E5045]">
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
               הרדמת Mac
             </span>
             <input
@@ -579,11 +580,11 @@ export function NightGuardSettingsSection({
               onChange={(e) =>
                 onChange({ ...draft, sleep_time: e.target.value })
               }
-              className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+              className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
             />
           </label>
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[#5E5045]">
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
               פתיחה בבוקר
             </span>
             <input
@@ -594,11 +595,11 @@ export function NightGuardSettingsSection({
               onChange={(e) =>
                 onChange({ ...draft, unlock_time: e.target.value })
               }
-              className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2 py-1.5 text-sm text-[#2E241C] tabular-nums"
+              className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
             />
           </label>
-          <label className="block space-y-1 col-span-2 sm:col-span-2">
-            <span className="text-[11px] font-medium text-[#5E5045]">
+          <label className="block space-y-1 col-span-2 min-w-0">
+            <span className="block text-[11px] font-medium text-[#5E5045] leading-snug">
               מרווח חזרה להרדמה (דק&apos;)
             </span>
             <input
@@ -615,7 +616,7 @@ export function NightGuardSettingsSection({
                   repeat_interval_minutes: Number(e.target.value) || 15,
                 })
               }
-              className="w-full rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1.5 text-sm text-[#2E241C] tabular-nums"
+              className="w-full min-w-0 max-w-full h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-sm text-[#2E241C] tabular-nums"
             />
           </label>
         </div>
@@ -628,22 +629,24 @@ export function NightGuardSettingsSection({
             {draft.blocked_domains.map((domain) => (
               <span
                 key={domain}
-                className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1 text-xs text-[#2E241C]"
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1 text-xs text-[#2E241C]"
               >
-                <span dir="ltr">{domain}</span>
+                <span dir="ltr" className="break-all">
+                  {domain}
+                </span>
                 <button
                   type="button"
                   disabled={controlsLocked}
                   onClick={() => handleRemoveDomain(domain)}
                   aria-label={`הסר ${domain}`}
-                  className="text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                  className="shrink-0 text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               </span>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <input
               type="text"
               dir="ltr"
@@ -653,12 +656,13 @@ export function NightGuardSettingsSection({
               onKeyDown={handleDomainKeyDown}
               placeholder="youtube.com"
               aria-label="הוסף דומיין לחסימה"
-              className="min-w-0 flex-1 h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+              className="w-full min-w-0 flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="h-10 sm:h-9 shrink-0"
               disabled={controlsLocked}
               onClick={handleAddDomain}
             >
@@ -676,22 +680,24 @@ export function NightGuardSettingsSection({
             {draft.blocked_apps.map((appName) => (
               <span
                 key={appName}
-                className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1 text-xs text-[#2E241C]"
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 py-1 text-xs text-[#2E241C]"
               >
-                <span dir="ltr">{appName}</span>
+                <span dir="ltr" className="break-all">
+                  {appName}
+                </span>
                 <button
                   type="button"
                   disabled={controlsLocked}
                   onClick={() => handleRemoveApp(appName)}
                   aria-label={`הסר ${appName}`}
-                  className="text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
+                  className="shrink-0 text-[#8C7D70] hover:text-[#B44332] cursor-pointer"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               </span>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <input
               type="text"
               dir="ltr"
@@ -701,12 +707,13 @@ export function NightGuardSettingsSection({
               onKeyDown={handleAppKeyDown}
               placeholder="VLC / Steam / IINA"
               aria-label="הוסף אפליקציה לסגירה"
-              className="min-w-0 flex-1 h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
+              className="w-full min-w-0 flex-1 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-[#FAF6F0] px-2.5 text-xs text-[#2E241C] placeholder:text-[#8C7D70]"
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="h-10 sm:h-9 shrink-0"
               disabled={controlsLocked}
               onClick={handleAddApp}
             >
@@ -887,10 +894,12 @@ export function NightGuardSettingsSection({
               onClick={() =>
                 void handleCopyText(uninstallCommand, setUninstallCopied)
               }
-              className="inline-flex items-center gap-1 font-medium text-[#6B4423] hover:underline cursor-pointer"
+              className="inline-flex max-w-full items-center gap-1 text-start font-medium text-[#6B4423] hover:underline cursor-pointer"
             >
-              <code dir="ltr">{uninstallCommand}</code>
-              <span>{uninstallCopied ? '✓' : ''}</span>
+              <code dir="ltr" className="break-all">
+                {uninstallCommand}
+              </code>
+              <span className="shrink-0">{uninstallCopied ? '✓' : ''}</span>
             </button>
           </div>
         </div>

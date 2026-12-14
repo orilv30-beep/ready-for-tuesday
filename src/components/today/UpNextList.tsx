@@ -52,7 +52,7 @@ export function UpNextList({
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-[#2E241C] leading-snug">
+                    <p className="text-sm font-medium text-[#2E241C] leading-snug break-words">
                       {task.title}
                       <span className="text-[#8C7D70] font-normal whitespace-nowrap">
                         {' '}
@@ -66,7 +66,7 @@ export function UpNextList({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                   <HatBadge hat={task.hat} tier={task.tier} label={customLabel} />
                   <button
                     type="button"

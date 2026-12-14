@@ -177,7 +177,7 @@ export function TaskFormModal({
                   type="button"
                   onClick={() => handleHatChange(hatKey)}
                   className={[
-                    'flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
+                    'min-w-0 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer text-start',
                     isSelected ? `${meta.bgClass} ${meta.textClass} ${meta.borderClass} font-bold` : 'border-[#E2D6C5] bg-white text-[#5E5045] hover:bg-[#F4EFE6]',
                   ].join(' ')}
                 >
@@ -190,7 +190,7 @@ export function TaskFormModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
+          <div className="min-w-0">
             <label htmlFor="task-tier-select" className="block text-xs font-bold text-[#2E241C] mb-1">שכבה בספרינט</label>
             <select
               id="task-tier-select"
@@ -200,21 +200,21 @@ export function TaskFormModal({
                 setTier(nextTier);
                 if (nextTier === 'errand') setEnergySlot('afternoon_light');
               }}
-              className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-xs sm:text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
+              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-xs sm:text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none"
             >
               {(Object.keys(TIER_META) as TaskTier[]).map((tierKey) => (
                 <option key={tierKey} value={tierKey}>{TIER_META[tierKey].label}</option>
               ))}
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label htmlFor="task-energy-select" className="block text-xs font-bold text-[#2E241C] mb-1">חלון אנרגיה</label>
             <select
               id="task-energy-select"
               value={isErrandLockedAfternoon ? 'afternoon_light' : energySlot}
               disabled={isErrandLockedAfternoon}
               onChange={(e) => setEnergySlot(e.target.value as EnergySlot)}
-              className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-xs sm:text-sm text-[#2E241C] disabled:bg-[#F4EFE6] disabled:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
+              className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-xs sm:text-sm text-[#2E241C] disabled:bg-[#F4EFE6] disabled:text-[#8C7D70] focus:border-[#6B4423] focus:outline-none"
             >
               <option value="morning_peak">שיא הריכוז (בוקר)</option>
               <option value="afternoon_light">צהריים / מעבר</option>
@@ -236,7 +236,7 @@ export function TaskFormModal({
                 <span dir="ltr" className="tabular-nums">{mins}</span> דק&apos;
               </button>
             ))}
-            <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-24 h-10 sm:h-8 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
+            <input id="task-minutes-input" type="number" min={5} max={360} step={5} dir="ltr" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="w-24 h-10 sm:h-9 rounded-lg border border-[#E2D6C5] bg-white px-2 text-xs text-center tabular-nums focus:border-[#6B4423] focus:outline-none" />
           </div>
         </div>
 

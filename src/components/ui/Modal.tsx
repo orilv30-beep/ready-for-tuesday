@@ -71,7 +71,7 @@ export function Modal({
       >
         <div className="bg-white border-b border-[#E2D6C5]">
           <div className="sm:hidden mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#D6C7B4]" aria-hidden="true" />
-          <div className="flex items-start justify-between gap-3 px-5 py-3.5 sm:py-4">
+          <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4">
             <div className="min-w-0 flex-1 text-start">
               <h2 className="text-base sm:text-lg font-bold text-[#2E241C] leading-snug">{title}</h2>
               {subtitle && (
@@ -83,7 +83,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="סגור חלון"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -93,7 +93,7 @@ export function Modal({
 
         <div
           className={[
-            'flex-1 overflow-y-auto px-5 pt-4',
+            'flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-5 pt-4',
             footer ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]',
           ].join(' ')}
         >
@@ -101,7 +101,7 @@ export function Modal({
         </div>
 
         {footer && (
-          <div className="px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E2D6C5]">
+          <div className="px-4 sm:px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E2D6C5]">
             {footer}
           </div>
         )}

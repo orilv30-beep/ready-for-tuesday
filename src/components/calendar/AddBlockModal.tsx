@@ -103,17 +103,17 @@ export function AddBlockModal({
         <form onSubmit={handleSubmit} className="space-y-4 text-start">
           {submitError && <div role="alert" className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] px-3 py-2 text-xs text-[#B44332]">{submitError}</div>}
 
-          <div>
+          <div className="min-w-0">
             <label htmlFor="block-task-select" className="block text-xs font-bold text-[#2E241C] mb-1">משימה לשיבוץ</label>
-            <select id="block-task-select" value={selectedTaskId} onChange={(e) => handleTaskSelect(e.target.value)} className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none">
+            <select id="block-task-select" value={selectedTaskId} onChange={(e) => handleTaskSelect(e.target.value)} className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] focus:border-[#6B4423] focus:outline-none">
               {candidateTasks.map((task) => (
                 <option key={task.id} value={task.id}>{task.title} ({HAT_META[task.hat].shortLabel} • {task.estimated_minutes} דק&apos;)</option>
               ))}
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div className="min-w-0">
               <span className="block text-xs font-bold text-[#2E241C] mb-1">יום בספרינט</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(['sunday', 'monday'] as const).map((dayKey) => (
@@ -123,9 +123,9 @@ export function AddBlockModal({
                 ))}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor="block-start-time" className="block text-xs font-bold text-[#2E241C] mb-1">שעת התחלה</label>
-              <input id="block-start-time" type="time" dir="ltr" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] tabular-nums focus:border-[#6B4423] focus:outline-none" />
+              <input id="block-start-time" type="time" dir="ltr" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full min-w-0 max-w-full h-10 rounded-xl border border-[#E2D6C5] bg-white px-3 text-sm text-[#2E241C] tabular-nums focus:border-[#6B4423] focus:outline-none" />
             </div>
           </div>
 

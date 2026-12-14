@@ -167,4 +167,100 @@ describe('backupService', () => {
       error: expect.stringContaining('פגומים'),
     });
   });
+
+  it('preserves taskBank customItems and hiddenBuiltinIds across export -> import round-trip', () => {
+    const snapshot = createExampleSprintSnapshot('2026-12-20');
+    snapshot.taskBank = {
+      customItems: [
+        {
+          id: 'bank-custom-1',
+          title: 'הכנת דף סיכום לבגרות',
+          category: 'school',
+          group: "בגרות אזרחות יב'",
+          estimated_minutes: 40,
+          hat: 'teaching',
+          tier: 'must_this_week',
+          done_definition: 'הושלם כשהדף מוכן להדפסה',
+          first_micro_step: 'לפתוח את קובץ המושגים',
+          class_tag: "אזרחות יב'",
+          builtin: false,
+        },
+      ],
+      hiddenBuiltinIds: [
+        'bank-school-printing',
+        'bank-studio-guitar-practice',
+      ],
+    };
+
+    const payload = createBackupPayload(
+      snapshot,
+      undefined,
+      new Date('2026-12-20T10:00:00.000Z'),
+    );
+    expect(payload.schemaVersion).toBe(1);
+
+    const parsed = parseAndValidateBackup(serializeBackup(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.payload.snapshot.taskBank).toEqual(snapshot.taskBank);
+    expect(parsed.summary.customBankItemsCount).toBe(1);
+    expect(parsed.summary.hiddenBankItemsCount).toBe(2);
+  });
+
+  it('loads legacy backups without taskBank field cleanly with empty defaults', () => {
+    const snapshot = createExampleSprintSnapshot('2026-12-20');
+    const legacySnapshot = { ...snapshot };
+    delete legacySnapshot.taskBank;
+
+    const legacyJson = JSON.stringify({
+      app: BACKUP_APP_ID,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: '2026-12-20T10:00:00.000Z',
+      snapshot: legacySnapshot,
+    });
+
+    const parsed = parseAndValidateBackup(legacyJson);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.payload.snapshot.taskBank).toEqual({
+      customItems: [],
+      hiddenBuiltinIds: [],
+    });
+    expect(parsed.summary.customBankItemsCount).toBe(0);
+    expect(parsed.summary.hiddenBankItemsCount).toBe(0);
+  });
+
+  it('rejects backups with malformed taskBank customItems without crashing', () => {
+    const snapshot = createExampleSprintSnapshot('2026-12-20');
+    const invalidJson = JSON.stringify({
+      app: BACKUP_APP_ID,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: '2026-12-20T10:00:00.000Z',
+      snapshot: {
+        ...snapshot,
+        taskBank: {
+          customItems: [
+            {
+              id: 'bad-item',
+              title: '',
+              category: 'invalid-category',
+              group: 'קבוצה',
+              estimated_minutes: 999,
+              hat: 'teaching',
+              tier: 'must_this_week',
+              done_definition: 'מוכן',
+              first_micro_step: 'התחלה',
+              builtin: false,
+            },
+          ],
+          hiddenBuiltinIds: [],
+        },
+      },
+    });
+
+    const parsed = parseAndValidateBackup(invalidJson);
+    expect(parsed.ok).toBe(false);
+  });
 });

@@ -5,6 +5,7 @@ import { HAT_META, TIER_META } from '../../lib/constants';
 import { useSprint } from '../../store/SprintContext';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { TaskFormModal } from '../modals/TaskFormModal';
+import { TaskBankModal } from '../taskbank/TaskBankModal';
 import { BacklogTaskRow } from './BacklogTaskRow';
 import { BacklogToolbar } from './BacklogToolbar';
 import { HatTabsBar } from './HatTabsBar';
@@ -25,6 +26,7 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
   const [selectedFilter, setSelectedFilter] = useState<BacklogTierFilter>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [taskBankOpen, setTaskBankOpen] = useState(false);
 
   const openTasks = useMemo(() => tasks.filter((task) => task.status !== 'done'), [tasks]);
 
@@ -98,7 +100,12 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
   return (
     <section aria-label="מחסן משימות" className="space-y-4">
       {actionError && <ErrorBanner message={actionError} onDismiss={clearActionError} onRetry={() => void reload()} />}
-      <BacklogToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} onNewTask={handleOpenNew} />
+      <BacklogToolbar
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onNewTask={handleOpenNew}
+        onOpenTaskBank={() => setTaskBankOpen(true)}
+      />
       <HatTabsBar selectedHat={selectedHat} countsByHat={countsByHat} onSelectHat={setSelectedHat} />
       <TierFilterPills selectedFilter={selectedFilter} onSelectFilter={setSelectedFilter} />
 
@@ -155,6 +162,11 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
         onClose={() => { setModalOpen(false); setEditingTask(null); }}
         initialTask={editingTask}
         defaultHat={selectedHat}
+      />
+
+      <TaskBankModal
+        isOpen={taskBankOpen}
+        onClose={() => setTaskBankOpen(false)}
       />
     </section>
   );

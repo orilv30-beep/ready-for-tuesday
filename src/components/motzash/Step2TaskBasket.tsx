@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, ChevronRight, Headphones, Home, Layers, Plus, Target } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookMarked, ChevronRight, Headphones, Home, Layers, Plus, Target } from 'lucide-react';
 import type { CapacitySummary, HatType, Task, TaskTier } from '../../types';
 import { validateErrandsCap } from '../../lib/gatekeeperEngine';
 import { Button } from '../ui/Button';
@@ -18,13 +18,14 @@ interface Step2TaskBasketProps {
   onToggleTask: (taskId: string) => void;
   onToggleStudioMode: (enabled: boolean) => void;
   onOpenQuickAdd: (hat: HatType, tier: TaskTier) => void;
+  onOpenTaskBank?: () => void;
   onBack: () => void;
   onNext: () => void;
 }
 
 export function Step2TaskBasket({
   tasks, selectedTaskIds, hasActiveStudioProject, capacity, dailyErrandsCap,
-  onToggleTask, onToggleStudioMode, onOpenQuickAdd, onBack, onNext,
+  onToggleTask, onToggleStudioMode, onOpenQuickAdd, onOpenTaskBank, onBack, onNext,
 }: Step2TaskBasketProps) {
   const selectedSet = new Set(selectedTaskIds);
   const errandTasks = tasks.filter((t) => t.hat === 'home_errands' || t.tier === 'errand');
@@ -82,6 +83,11 @@ export function Step2TaskBasket({
           title="עדיין אין משימות במחסן"
           description="הוסף משימת חובה ראשונה כדי להתחיל לבנות את סל המשימות של הספרינט."
           primaryAction={{ label: '+ הוסף משימת חובה', onClick: () => onOpenQuickAdd('teaching', 'must_this_week') }}
+          secondaryAction={
+            onOpenTaskBank
+              ? { label: 'מבנק המשימות', onClick: onOpenTaskBank }
+              : undefined
+          }
         />
         <Button variant="outline" size="md" onClick={onBack}>
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -93,7 +99,21 @@ export function Step2TaskBasket({
 
   return (
     <div className="space-y-3.5 text-start">
-      <h2 className="text-base font-bold text-[#2E241C]">מה המשימות שיגרמו לך להגיע לשלישי רגוע?</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-[#2E241C] min-w-0 break-words">
+          מה המשימות שיגרמו לך להגיע לשלישי רגוע?
+        </h2>
+        {onOpenTaskBank && (
+          <button
+            type="button"
+            onClick={onOpenTaskBank}
+            className="min-h-11 sm:min-h-9 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#6B4423] hover:bg-[#F3EBDC] underline-offset-4 hover:underline cursor-pointer shrink-0"
+          >
+            <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>מבנק המשימות</span>
+          </button>
+        )}
+      </div>
 
       <Card variant="default" padding="md" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

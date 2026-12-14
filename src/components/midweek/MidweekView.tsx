@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BookMarked,
   Calendar,
   CalendarClock,
   RefreshCw,
@@ -34,6 +35,7 @@ import { WeeklyScheduleEditor } from '../settings/WeeklyScheduleEditor';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { TaskBankModal } from '../taskbank/TaskBankModal';
 import { MidweekDayScheduleCard } from './MidweekDayScheduleCard';
 import { MidweekPocketCard } from './MidweekPocketCard';
 
@@ -75,6 +77,7 @@ export function MidweekView({
     getDefaultMidweekDayKey(),
   );
   const [hoursOpen, setHoursOpen] = useState(false);
+  const [taskBankOpen, setTaskBankOpen] = useState(false);
 
   const minPocketDefault =
     settings.midweek_min_pocket_minutes ??
@@ -389,13 +392,23 @@ export function MidweekView({
       {activeDayPlan && (
         <div className="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
           <div className="lg:col-span-7 min-w-0 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#2E241C]">
-                חלונות פנויים ב{activeDayPlan.day_label}
-              </h2>
-              <span className="text-xs text-[#8C7D70]">
-                סה&quot;כ {formatMinutesAsHoursHebrew(activeDayPlan.total_free_minutes)}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-sm font-bold text-[#2E241C] min-w-0 break-words">
+                  חלונות פנויים ב{activeDayPlan.day_label}
+                </h2>
+                <span className="text-xs text-[#8C7D70] whitespace-nowrap">
+                  סה&quot;כ {formatMinutesAsHoursHebrew(activeDayPlan.total_free_minutes)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTaskBankOpen(true)}
+                className="min-h-11 sm:min-h-9 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#6B4423] hover:bg-[#F3EBDC] underline-offset-4 hover:underline cursor-pointer shrink-0"
+              >
+                <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>מבנק המשימות</span>
+              </button>
             </div>
 
             {activeDayPlan.free_pockets.length === 0 ? (
@@ -458,6 +471,11 @@ export function MidweekView({
           </div>
         </div>
       )}
+
+      <TaskBankModal
+        isOpen={taskBankOpen}
+        onClose={() => setTaskBankOpen(false)}
+      />
     </section>
   );
 }

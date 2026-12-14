@@ -25,6 +25,8 @@ import type {
   RecurringTemplate,
   SprintProgress,
   Task,
+  TaskBankItem,
+  TaskBankState,
   UpdateTaskInput,
   UserSettings,
   WeeklySprint,
@@ -69,6 +71,21 @@ import {
   splitTaskIntoTwo,
 } from '../lib/sprintLifecycle';
 import {
+  addCustomBankItem,
+  bankItemToCreateTaskInput,
+  clampBankMinutes,
+  deleteCustomBankItem,
+  findNextFreeSlotForTask,
+  hideBuiltinBankItem as hideBuiltinBankItemState,
+  normalizeTaskBankState,
+  restoreHiddenBankItems as restoreHiddenBankItemsState,
+  unhideBuiltinBankItem as unhideBuiltinBankItemState,
+  updateCustomBankItem,
+  type CreateBankItemInput,
+  type FreeSlotMatch,
+  type UpdateBankItemInput,
+} from '../lib/taskBankEngine';
+import {
   googleCalendarService,
   type GoogleCalendarSummary,
 } from '../services/googleCalendarService';
@@ -96,6 +113,7 @@ export interface SprintContextValue {
   activeFocusSession: FocusSession | null;
   externalEvents: CalendarEvent[];
   nightLogs: NightLogEntry[];
+  taskBank: TaskBankState;
   calendarSync: CalendarSyncState;
   isGoogleCalendarConfigured: boolean;
   googleClientId: string;
@@ -195,6 +213,17 @@ export interface SprintContextValue {
   clearSampleData: () => Promise<void>;
   importBackup: (payload: BackupPayload) => Promise<void>;
   resetAllData: () => Promise<void>;
+  addBankItem: (input: CreateBankItemInput) => Promise<TaskBankItem>;
+  updateBankItem: (itemId: string, patch: UpdateBankItemInput) => Promise<void>;
+  deleteBankItem: (itemId: string) => Promise<void>;
+  hideBuiltinBankItem: (itemId: string) => Promise<void>;
+  unhideBuiltinBankItem: (itemId: string) => Promise<void>;
+  restoreHiddenBankItems: () => Promise<void>;
+  addBankItemToTasks: (item: TaskBankItem, minutes?: number) => Promise<Task>;
+  scheduleBankItem: (
+    item: TaskBankItem,
+    minutes?: number,
+  ) => Promise<{ task: Task; slot: FreeSlotMatch | null }>;
 }
 
 const SprintContext = createContext<SprintContextValue | null>(null);
@@ -1642,6 +1671,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
               !cleaned.nightLogs.some((u) => u.night_date === ex.night_date),
           ),
         ],
+        taskBank: normalizeTaskBankState(cleaned.taskBank),
       };
     });
   }, [commitSnapshot]);
@@ -1679,6 +1709,127 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       );
     }
   }, []);
+
+  const addBankItem = useCallback(
+    async (input: CreateBankItemInput): Promise<TaskBankItem> => {
+      let createdItem: TaskBankItem | null = null;
+      const saved = await commitSnapshot((prev) => {
+        const res = addCustomBankItem(prev.taskBank, input, () => `bank-custom-${createId()}`);
+        createdItem = res.item;
+        return {
+          ...prev,
+          taskBank: res.nextState,
+        };
+      });
+      if (!saved || !createdItem) {
+        throw new Error('לא הצלחנו לשמור את התבנית החדשה.');
+      }
+      return createdItem;
+    },
+    [commitSnapshot],
+  );
+
+  const updateBankItem = useCallback(
+    async (itemId: string, patch: UpdateBankItemInput): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        taskBank: updateCustomBankItem(prev.taskBank, itemId, patch),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const deleteBankItem = useCallback(
+    async (itemId: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        taskBank: deleteCustomBankItem(prev.taskBank, itemId),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const hideBuiltinBankItem = useCallback(
+    async (itemId: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        taskBank: hideBuiltinBankItemState(prev.taskBank, itemId),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const unhideBuiltinBankItem = useCallback(
+    async (itemId: string): Promise<void> => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        taskBank: unhideBuiltinBankItemState(prev.taskBank, itemId),
+      }));
+    },
+    [commitSnapshot],
+  );
+
+  const restoreHiddenBankItems = useCallback(async (): Promise<void> => {
+    await commitSnapshot((prev) => ({
+      ...prev,
+      taskBank: restoreHiddenBankItemsState(prev.taskBank),
+    }));
+  }, [commitSnapshot]);
+
+  const addBankItemToTasks = useCallback(
+    async (item: TaskBankItem, minutes?: number): Promise<Task> => {
+      const input = bankItemToCreateTaskInput(item, {
+        estimated_minutes: clampBankMinutes(minutes ?? item.estimated_minutes),
+        sprint_id: null,
+      });
+      return createTask(input);
+    },
+    [createTask],
+  );
+
+  const scheduleBankItem = useCallback(
+    async (
+      item: TaskBankItem,
+      minutes?: number,
+    ): Promise<{ task: Task; slot: FreeSlotMatch | null }> => {
+      const duration = clampBankMinutes(minutes ?? item.estimated_minutes);
+      const current = snapshotRef.current;
+      const showGoogle =
+        googleCalendarService.isConnected() ||
+        googleCalendarService.wasPreviouslyConnected();
+      const activeExternal = current.externalEvents.filter(
+        (ev) => ev.calendar_id === 'manual' || showGoogle,
+      );
+
+      const slot = findNextFreeSlotForTask({
+        durationMinutes: duration,
+        now: new Date(),
+        settings: current.settings,
+        externalEvents: activeExternal,
+        tasks: current.tasks,
+        hat: item.hat,
+        tier: item.tier,
+      });
+
+      const createdTask = await createTask(
+        bankItemToCreateTaskInput(item, {
+          estimated_minutes: duration,
+          sprint_id: null,
+        }),
+      );
+
+      if (slot) {
+        await scheduleTaskBlock(createdTask.id, slot.start_iso, slot.end_iso);
+        const latest =
+          snapshotRef.current.tasks.find((t) => t.id === createdTask.id) ??
+          createdTask;
+        return { task: latest, slot };
+      }
+
+      return { task: createdTask, slot: null };
+    },
+    [createTask, scheduleTaskBlock],
+  );
 
   const data = asyncState.data;
 
@@ -1726,6 +1877,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     [data.tasks, data.activeSprint],
   );
 
+  const taskBank = useMemo(
+    () => normalizeTaskBankState(data.taskBank),
+    [data.taskBank],
+  );
+
   const value = useMemo<SprintContextValue>(
     () => ({
       asyncState,
@@ -1738,6 +1894,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       activeFocusSession: data.activeFocusSession,
       externalEvents: visibleExternalEvents,
       nightLogs: data.nightLogs,
+      taskBank,
       calendarSync,
       isGoogleCalendarConfigured: googleClientId.length > 0,
       googleClientId,
@@ -1799,11 +1956,20 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       clearSampleData,
       importBackup,
       resetAllData,
+      addBankItem,
+      updateBankItem,
+      deleteBankItem,
+      hideBuiltinBankItem,
+      unhideBuiltinBankItem,
+      restoreHiddenBankItems,
+      addBankItemToTasks,
+      scheduleBankItem,
     }),
     [
       asyncState,
       data,
       visibleExternalEvents,
+      taskBank,
       hasSampleData,
       calendarSync,
       googleClientId,
@@ -1864,6 +2030,14 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       clearSampleData,
       importBackup,
       resetAllData,
+      addBankItem,
+      updateBankItem,
+      deleteBankItem,
+      hideBuiltinBankItem,
+      unhideBuiltinBankItem,
+      restoreHiddenBankItems,
+      addBankItemToTasks,
+      scheduleBankItem,
     ],
   );
 

@@ -6,6 +6,7 @@ import type {
   NightGuardSettings,
   NightSlipTrigger,
   NotificationSettings,
+  TaskBankCategory,
   TaskTier,
   UserSettings,
   WeekdayIndex,
@@ -358,4 +359,22 @@ export const TIER_META: Record<TaskTier, TierMetaItem> = {
     textClass: 'text-[#5C5266]',
     borderClass: 'border-[#5C5266]/30',
   },
+};
+
+export const TASK_BANK_CATEGORY_ORDER: readonly TaskBankCategory[] = [
+  'school',
+  'studio',
+  'personal',
+];
+
+export const TASK_BANK_CATEGORY_LABELS: Record<TaskBankCategory, string> = {
+  school: 'בית ספר',
+  studio: 'אולפן',
+  personal: 'אישי וניהול',
+};
+
+export const TASK_BANK_DEFAULT_HAT: Record<TaskBankCategory, HatType> = {
+  school: 'teaching',
+  studio: 'studio',
+  personal: 'home_errands',
 };

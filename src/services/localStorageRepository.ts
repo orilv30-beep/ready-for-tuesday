@@ -15,6 +15,9 @@ import type {
   RecurringTemplate,
   SprintStatus,
   Task,
+  TaskBankCategory,
+  TaskBankItem,
+  TaskBankState,
   TaskStatus,
   TaskTier,
   UserSettings,
@@ -30,6 +33,11 @@ import {
 } from '../lib/constants';
 import { normalizeWeeklySchedule } from '../lib/scheduleEngine';
 import { createEmptySnapshot } from '../lib/seedData';
+import {
+  createEmptyTaskBank,
+  TASK_BANK_MAX_MINUTES,
+  TASK_BANK_MIN_MINUTES,
+} from '../lib/taskBankEngine';
 
 const STORAGE_KEY = 'ready_for_tuesday_snapshot_v1';
 const CORRUPTED_BACKUP_KEY = 'ready_for_tuesday_corrupted_backup_v1';
@@ -199,6 +207,10 @@ function isTaskTier(value: unknown): value is TaskTier {
     value === 'errand' ||
     value === 'bonus_project'
   );
+}
+
+function isTaskBankCategory(value: unknown): value is TaskBankCategory {
+  return value === 'school' || value === 'studio' || value === 'personal';
 }
 
 function isEnergySlot(value: unknown): value is EnergySlot {
@@ -577,6 +589,72 @@ function validateCalendarEvent(raw: unknown): CalendarEvent | null {
   };
 }
 
+function validateTaskBankItem(raw: unknown): TaskBankItem | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    !isString(raw.id) ||
+    raw.id.trim().length === 0 ||
+    !isString(raw.title) ||
+    raw.title.trim().length === 0 ||
+    !isTaskBankCategory(raw.category) ||
+    !isString(raw.group) ||
+    !isNumber(raw.estimated_minutes) ||
+    raw.estimated_minutes < TASK_BANK_MIN_MINUTES ||
+    raw.estimated_minutes > TASK_BANK_MAX_MINUTES ||
+    !isHatType(raw.hat) ||
+    !isTaskTier(raw.tier) ||
+    !isString(raw.done_definition) ||
+    !isString(raw.first_micro_step) ||
+    !isBoolean(raw.builtin)
+  ) {
+    return null;
+  }
+  if (raw.class_tag !== undefined && !isString(raw.class_tag)) {
+    return null;
+  }
+
+  return {
+    id: raw.id,
+    title: raw.title,
+    category: raw.category,
+    group: raw.group,
+    estimated_minutes: raw.estimated_minutes,
+    hat: raw.hat,
+    tier: raw.tier,
+    done_definition: raw.done_definition,
+    first_micro_step: raw.first_micro_step,
+    ...(raw.class_tag !== undefined ? { class_tag: raw.class_tag } : {}),
+    builtin: raw.builtin,
+  };
+}
+
+function validateTaskBankState(raw: unknown): TaskBankState | null {
+  if (raw === undefined) {
+    return createEmptyTaskBank();
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const customItems = validateArray(raw.customItems, validateTaskBankItem);
+  if (!customItems) {
+    return null;
+  }
+  if (
+    !Array.isArray(raw.hiddenBuiltinIds) ||
+    !raw.hiddenBuiltinIds.every(
+      (id): id is string => isString(id) && id.trim().length > 0,
+    )
+  ) {
+    return null;
+  }
+  return {
+    customItems,
+    hiddenBuiltinIds: [...raw.hiddenBuiltinIds],
+  };
+}
+
 function validateArray<T>(
   raw: unknown,
   validator: (item: unknown) => T | null,
@@ -624,6 +702,8 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
       ? []
       : validateArray(raw.nightLogs, validateNightLogEntry);
 
+  const taskBank = validateTaskBankState(raw.taskBank);
+
   let activeFocusSession: FocusSession | null = null;
   if (raw.activeFocusSession !== null && raw.activeFocusSession !== undefined) {
     activeFocusSession = validateFocusSession(raw.activeFocusSession);
@@ -638,7 +718,8 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
     !parkingLot ||
     !focusSessions ||
     !externalEvents ||
-    !nightLogs
+    !nightLogs ||
+    !taskBank
   ) {
     return null;
   }
@@ -653,6 +734,7 @@ export function validateAppSnapshot(raw: unknown): AppSnapshot | null {
     activeFocusSession,
     externalEvents,
     nightLogs,
+    taskBank,
   };
 }
 

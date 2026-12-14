@@ -1,16 +1,18 @@
-import { Plus, Search, X } from 'lucide-react';
+import { BookMarked, Plus, Search, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 
 interface BacklogToolbarProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onNewTask: () => void;
+  onOpenTaskBank?: () => void;
 }
 
 export function BacklogToolbar({
   searchQuery,
   onSearchChange,
   onNewTask,
+  onOpenTaskBank,
 }: BacklogToolbarProps) {
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
@@ -39,10 +41,31 @@ export function BacklogToolbar({
         )}
       </div>
 
-      <Button variant="primary" size="md" onClick={onNewTask} className="shrink-0">
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        <span>משימה חדשה</span>
-      </Button>
+      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+        {onOpenTaskBank && (
+          <Button
+            variant="outline"
+            size="md"
+            onClick={onOpenTaskBank}
+            className="min-w-0 shrink-0"
+          >
+            <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">בנק משימות</span>
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          size="md"
+          onClick={onNewTask}
+          className={[
+            'min-w-0 shrink-0',
+            onOpenTaskBank ? '' : 'col-span-2',
+          ].join(' ')}
+        >
+          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">משימה חדשה</span>
+        </Button>
+      </div>
     </div>
   );
 }

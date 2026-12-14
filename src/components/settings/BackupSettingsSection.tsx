@@ -132,7 +132,7 @@ export function BackupSettingsSection({
       </div>
 
       <p className="text-xs text-[#5E5045] leading-relaxed">
-        שמור עותק מלא של כל הנתונים המקומיים (משימות, ספרינט, בלוקים, תבניות, לו&quot;ז שבועי והגדרות שומר לילה) לקובץ JSON, או שחזר מגיבוי קודם. אסימוני התחברות של Google אינם נשמרים בקובץ.
+        שמור עותק מלא של כל הנתונים המקומיים (משימות, ספרינט, בלוקים, תבניות, בנק משימות, לו&quot;ז שבועי והגדרות שומר לילה) לקובץ JSON, או שחזר מגיבוי קודם. אסימוני התחברות של Google אינם נשמרים בקובץ.
       </p>
 
       {feedback && (
@@ -260,6 +260,20 @@ export function BackupSettingsSection({
                     {pendingImport.summary.nightLogsCount}
                   </strong>
                 </li>
+                {(pendingImport.summary.customBankItemsCount > 0 ||
+                  pendingImport.summary.hiddenBankItemsCount > 0) && (
+                  <li>
+                    בנק משימות:{' '}
+                    <strong dir="ltr" className="tabular-nums text-[#2E241C]">
+                      {pendingImport.summary.customBankItemsCount}
+                    </strong>{' '}
+                    מותאמות •{' '}
+                    <strong dir="ltr" className="tabular-nums text-[#2E241C]">
+                      {pendingImport.summary.hiddenBankItemsCount}
+                    </strong>{' '}
+                    מוסתרות
+                  </li>
+                )}
               </ul>
             </div>
           </div>

@@ -45,6 +45,8 @@ export interface BackupSummary {
   focusSessionsCount: number;
   nightLogsCount: number;
   externalEventsCount: number;
+  customBankItemsCount: number;
+  hiddenBankItemsCount: number;
   hasActiveSprint: boolean;
 }
 
@@ -98,6 +100,8 @@ export function summarizeBackupPayload(payload: BackupPayload): BackupSummary {
     focusSessionsCount: snapshot.focusSessions.length,
     nightLogsCount: snapshot.nightLogs.length,
     externalEventsCount: snapshot.externalEvents.length,
+    customBankItemsCount: snapshot.taskBank?.customItems.length ?? 0,
+    hiddenBankItemsCount: snapshot.taskBank?.hiddenBuiltinIds.length ?? 0,
     hasActiveSprint: snapshot.activeSprint !== null,
   };
 }

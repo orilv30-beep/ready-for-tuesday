@@ -12,6 +12,7 @@ import {
   getSprintDayDateIso,
 } from './dateUtils';
 import { formatLocalDateIsoFromDate, shiftLocalDays } from './nightGuardEngine';
+import { createEmptyTaskBank, normalizeTaskBankState } from './taskBankEngine';
 
 function buildExampleNightLogs(now: Date = new Date()): NightLogEntry[] {
   const activeDates: string[] = [];
@@ -69,6 +70,7 @@ export function createEmptySnapshot(): AppSnapshot {
     activeFocusSession: null,
     externalEvents: [],
     nightLogs: [],
+    taskBank: createEmptyTaskBank(),
   };
 }
 
@@ -391,6 +393,7 @@ export function createExampleSprintSnapshot(baseSundayIso?: string): AppSnapshot
     // Do not seed fake Google Calendar events when Google Calendar is not connected.
     externalEvents: [],
     nightLogs: buildExampleNightLogs(),
+    taskBank: createEmptyTaskBank(),
   };
 }
 
@@ -469,5 +472,6 @@ export function removeSampleDataFromSnapshot(snapshot: AppSnapshot): AppSnapshot
     activeFocusSession: remainingActiveFocusSession,
     externalEvents: remainingExternalEvents,
     nightLogs: remainingNightLogs,
+    taskBank: normalizeTaskBankState(snapshot.taskBank),
   };
 }

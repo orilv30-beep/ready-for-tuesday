@@ -363,6 +363,30 @@ export interface AsyncState<T> {
   error: string | null;
 }
 
+/** קטגוריה בבנק המשימות המובנה */
+export type TaskBankCategory = 'school' | 'studio' | 'personal';
+
+/** פריט תבנית בבנק המשימות */
+export interface TaskBankItem {
+  id: string;
+  title: string;
+  category: TaskBankCategory;
+  group: string;
+  estimated_minutes: number;
+  hat: HatType;
+  tier: TaskTier;
+  done_definition: string;
+  first_micro_step: string;
+  class_tag?: string;
+  builtin: boolean;
+}
+
+/** מצב בנק המשימות הנשמר מקומית (מותאמות + מזהי מובנות שהוסתרו) */
+export interface TaskBankState {
+  customItems: TaskBankItem[];
+  hiddenBuiltinIds: string[];
+}
+
 /** חוזה שכבת הנתונים המקומית (LocalStorage) */
 export interface AppSnapshot {
   settings: UserSettings;
@@ -374,6 +398,7 @@ export interface AppSnapshot {
   activeFocusSession: FocusSession | null;
   externalEvents: CalendarEvent[];
   nightLogs: NightLogEntry[];
+  taskBank?: TaskBankState;
 }
 
 export interface DataRepository {

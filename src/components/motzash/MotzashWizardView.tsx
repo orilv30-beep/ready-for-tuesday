@@ -5,6 +5,7 @@ import { getSprintDayDateIso, getUpcomingSundayIso } from '../../lib/dateUtils';
 import { useSprint } from '../../store/SprintContext';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { TaskFormModal } from '../modals/TaskFormModal';
+import { TaskBankModal } from '../taskbank/TaskBankModal';
 import { Step1Availability } from './Step1Availability';
 import { Step2TaskBasket } from './Step2TaskBasket';
 import { Step3AnchorLock } from './Step3AnchorLock';
@@ -37,6 +38,7 @@ export function MotzashWizardView({
   const [quickAdd, setQuickAdd] = useState<{ isOpen: boolean; hat: HatType; tier: TaskTier }>({
     isOpen: false, hat: 'teaching', tier: 'must_this_week',
   });
+  const [taskBankOpen, setTaskBankOpen] = useState(false);
 
   useEffect(() => {
     if (asyncState.status !== 'success' || initializedRef.current) return;
@@ -188,6 +190,7 @@ export function MotzashWizardView({
           onToggleTask={(id) => setSelectedTaskIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}
           onToggleStudioMode={setHasActiveStudioProject}
           onOpenQuickAdd={(hat, tier) => setQuickAdd({ isOpen: true, hat, tier })}
+          onOpenTaskBank={() => setTaskBankOpen(true)}
           onBack={() => setStep(1)}
           onNext={() => setStep(3)}
         />
@@ -216,6 +219,14 @@ export function MotzashWizardView({
         defaultTier={quickAdd.tier}
         addToSprintByDefault={false}
         onSaved={(saved) => setSelectedTaskIds((p) => (p.includes(saved.id) ? p : [...p, saved.id]))}
+      />
+
+      <TaskBankModal
+        isOpen={taskBankOpen}
+        onClose={() => setTaskBankOpen(false)}
+        onTaskAdded={(added) =>
+          setSelectedTaskIds((p) => (p.includes(added.id) ? p : [...p, added.id]))
+        }
       />
     </section>
   );

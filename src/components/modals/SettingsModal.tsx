@@ -1029,6 +1029,18 @@ export function SettingsModal({
             )}
           </div>
         </section>
+
+        <div className="flex flex-wrap items-center justify-start border-t border-[#E2D6C5] pt-2">
+          <a
+            href={`${import.meta.env.BASE_URL}privacy.html`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium text-[#6B4423] underline underline-offset-2 hover:bg-[#FAF6F0] hover:text-[#523319]"
+          >
+            <span>מדיניות פרטיות</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
       <ClearSampleDataModal

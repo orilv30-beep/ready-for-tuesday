@@ -15,6 +15,7 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,webmanifest}'],
+        navigateFallbackDenylist: [/\/privacy\.html$/],
       },
     }),
   ],

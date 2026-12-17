@@ -237,6 +237,7 @@ export interface SprintContextValue {
 }
 
 const SprintContext = createContext<SprintContextValue | null>(null);
+const WEEK_SUMMARY_SYNC_DEBOUNCE_MS = 1500;
 
 function createId(): string {
   if (
@@ -271,9 +272,54 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     [],
   );
   const syncOnInitRef = useRef<(() => Promise<void>) | null>(null);
+  const weekSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [obligationOverrideActive, setObligationOverrideActive] =
     useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const scheduleWeekSummarySync = useCallback(
+    (sprintOverride?: WeeklySprint | null) => {
+      if (weekSummaryTimerRef.current !== null) {
+        clearTimeout(weekSummaryTimerRef.current);
+      }
+      weekSummaryTimerRef.current = setTimeout(() => {
+        weekSummaryTimerRef.current = null;
+        if (
+          !googleCalendarService.isConnected() &&
+          !googleCalendarService.wasPreviouslyConnected()
+        ) {
+          return;
+        }
+        const current = snapshotRef.current;
+        const targetSprint = sprintOverride ?? current.activeSprint;
+        if (!targetSprint) {
+          return;
+        }
+        const sprintTasks = current.tasks.filter(
+          (task) => task.sprint_id === targetSprint.id,
+        );
+        void googleCalendarService
+          .upsertWeekSummary(
+            targetSprint,
+            sprintTasks,
+            current.settings.write_calendar_id,
+          )
+          .catch(() => {
+            // Non-blocking remote week summary sync
+          });
+      }, WEEK_SUMMARY_SYNC_DEBOUNCE_MS);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (weekSummaryTimerRef.current !== null) {
+        clearTimeout(weekSummaryTimerRef.current);
+        weekSummaryTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const clearActionError = useCallback(() => {
     setActionError(null);
@@ -432,26 +478,32 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         ...(input.class_tag?.trim() ? { class_tag: input.class_tag.trim() } : {}),
       };
 
-      await commitSnapshot((prev) => ({
+      const saved = await commitSnapshot((prev) => ({
         ...prev,
         tasks: [...prev.tasks, newTask],
       }));
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
       return newTask;
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const updateTask = useCallback(
     async (taskId: string, patch: UpdateTaskInput): Promise<void> => {
       const nowIso = new Date().toISOString();
-      await commitSnapshot((prev) => ({
+      const saved = await commitSnapshot((prev) => ({
         ...prev,
         tasks: prev.tasks.map((task) =>
           task.id === taskId ? { ...task, ...patch, updated_at: nowIso } : task,
         ),
       }));
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const deleteTask = useCallback(
@@ -468,7 +520,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         const nextSchoolPlans: Record<string, string[]> = {};
         for (const [key, ids] of Object.entries(prev.schoolPlans ?? {})) {
           const filtered = ids.filter((id) => id !== taskId);
@@ -490,14 +542,17 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           schoolPlans: nextSchoolPlans,
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const toggleTaskInSprint = useCallback(
     async (taskId: string): Promise<void> => {
       const nowIso = new Date().toISOString();
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         let sprint = prev.activeSprint;
         if (!sprint) {
           sprint = {
@@ -552,14 +607,17 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           tasks: updatedTasks,
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const toggleTaskDone = useCallback(
     async (taskId: string): Promise<void> => {
       const nowIso = new Date().toISOString();
-      await commitSnapshot((prev) => ({
+      const saved = await commitSnapshot((prev) => ({
         ...prev,
         tasks: prev.tasks.map((task) => {
           if (task.id !== taskId) {
@@ -578,14 +636,30 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           };
         }),
       }));
+      if (saved) {
+        const updatedTask = snapshotRef.current.tasks.find(
+          (task) => task.id === taskId,
+        );
+        if (updatedTask?.google_event_id && googleCalendarService.isConnected()) {
+          try {
+            await googleCalendarService.updateSprintBlockStatus(
+              updatedTask,
+              snapshotRef.current.settings.write_calendar_id,
+            );
+          } catch {
+            // Non-blocking remote block status sync
+          }
+        }
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const setActiveAnchorTask = useCallback(
     async (taskId: string): Promise<void> => {
       const nowIso = new Date().toISOString();
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         if (!prev.activeSprint) {
           return prev;
         }
@@ -608,8 +682,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           ),
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const scheduleTaskBlock = useCallback(
@@ -713,7 +790,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       }
 
       const syncedWriteCalId = googleCalendarService.getWriteCalendarId();
-      await commitSnapshot((prev) => ({
+      const saved = await commitSnapshot((prev) => ({
         ...prev,
         settings:
           syncedWriteCalId &&
@@ -722,8 +799,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
             : prev.settings,
         tasks: prev.tasks.map((t) => (t.id === taskId ? updatedTask : t)),
       }));
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const unscheduleTaskBlock = useCallback(
@@ -746,7 +826,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       }
 
       const nowIso = new Date().toISOString();
-      await commitSnapshot((prev) => ({
+      const saved = await commitSnapshot((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) =>
           t.id === taskId
@@ -760,14 +840,17 @@ export function SprintProvider({ children }: { children: ReactNode }) {
             : t,
         ),
       }));
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const splitStuckTask = useCallback(
     async (taskId: string): Promise<void> => {
       const nowIso = new Date().toISOString();
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         const target = prev.tasks.find((t) => t.id === taskId);
         if (!target) {
           return prev;
@@ -794,8 +877,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
               : prev.activeSprint,
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const createTemplate = useCallback(
@@ -847,7 +933,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const nowIso = new Date().toISOString();
       let createdTasks: Task[] = [];
 
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         let targetSprint = prev.activeSprint;
         if (!targetSprint) {
           targetSprint = {
@@ -880,9 +966,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         };
       });
 
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
       return createdTasks;
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const startOrUpdateMotzashSprint = useCallback(
@@ -899,7 +988,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         completed_at: null,
       };
 
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         const baseSprint =
           prev.activeSprint && prev.activeSprint.status !== 'completed'
             ? prev.activeSprint
@@ -968,10 +1057,13 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         };
       });
 
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
       setObligationOverrideActive(false);
       return resultingSprint;
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const toggleStudioProjectMode = useCallback(
@@ -1004,20 +1096,23 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       nowIso,
     );
 
-    await commitSnapshot((prev) => ({
+    const saved = await commitSnapshot((prev) => ({
       ...prev,
       activeSprint: null,
       activeFocusSession: null,
       tasks: result.updatedTasks,
     }));
 
+    if (saved) {
+      scheduleWeekSummarySync(result.closedSprint);
+    }
     setObligationOverrideActive(false);
     return {
       closedSprint: result.closedSprint,
       rolledOverCount: result.rolledOverCount,
       flaggedForSplitIds: result.flaggedForSplitIds,
     };
-  }, [commitSnapshot]);
+  }, [commitSnapshot, scheduleWeekSummarySync]);
 
   const startFocusSession = useCallback(
     async (
@@ -1180,8 +1275,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     async (outcome: FocusOutcome, actualMinutes: number): Promise<void> => {
       const nowIso = new Date().toISOString();
       const safeMinutes = Math.max(0, Math.round(actualMinutes));
+      const finishedTaskId = snapshotRef.current.activeFocusSession?.task_id ?? null;
 
-      await commitSnapshot(
+      const saved = await commitSnapshot(
         (prev) => {
           const active = prev.activeFocusSession;
           if (!active) {
@@ -1221,8 +1317,24 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
         'הסשן נשמר מקומית בזיכרון וניתן לנסות לשמור שוב.',
       );
+      if (saved && finishedTaskId && outcome === 'completed') {
+        const updatedTask = snapshotRef.current.tasks.find(
+          (task) => task.id === finishedTaskId,
+        );
+        if (updatedTask?.google_event_id && googleCalendarService.isConnected()) {
+          try {
+            await googleCalendarService.updateSprintBlockStatus(
+              updatedTask,
+              snapshotRef.current.settings.write_calendar_id,
+            );
+          } catch {
+            // Non-blocking remote block status sync
+          }
+        }
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const exitFocusTemporarily = useCallback(async (): Promise<void> => {
@@ -1770,8 +1882,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       }
       googleCalendarService.reloadFromStorage();
       await reload();
+      scheduleWeekSummarySync();
     },
-    [reload],
+    [reload, scheduleWeekSummarySync],
   );
 
   const resetAllData = useCallback(async (): Promise<void> => {
@@ -1922,7 +2035,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const uniqueIds = Array.from(
         new Set(taskIds.map((id) => id.trim()).filter(Boolean)),
       );
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         const nextPlans = { ...(prev.schoolPlans ?? {}) };
         if (uniqueIds.length === 0) {
           delete nextPlans[trimmedKey];
@@ -1934,8 +2047,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           schoolPlans: nextPlans,
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const addToSchoolPlan = useCallback(
@@ -1943,7 +2059,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const trimmedKey = planKey.trim();
       const trimmedTaskId = taskId.trim();
       if (!trimmedKey || !trimmedTaskId) return;
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         const currentIds = prev.schoolPlans?.[trimmedKey] ?? [];
         if (currentIds.includes(trimmedTaskId)) {
           return prev;
@@ -1956,15 +2072,18 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           },
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const removeFromSchoolPlan = useCallback(
     async (planKey: string, taskId: string): Promise<void> => {
       const trimmedKey = planKey.trim();
       if (!trimmedKey) return;
-      await commitSnapshot((prev) => {
+      const saved = await commitSnapshot((prev) => {
         const currentIds = prev.schoolPlans?.[trimmedKey] ?? [];
         if (!currentIds.includes(taskId)) {
           return prev;
@@ -1981,8 +2100,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           schoolPlans: nextPlans,
         };
       });
+      if (saved) {
+        scheduleWeekSummarySync();
+      }
     },
-    [commitSnapshot],
+    [commitSnapshot, scheduleWeekSummarySync],
   );
 
   const reorderSchoolPlan = useCallback(

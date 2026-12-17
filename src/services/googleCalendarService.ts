@@ -5,14 +5,19 @@ import type {
   NightGuardSettings,
   Task,
   WeekdayIndex,
+  WeeklySprint,
 } from '../types';
-import { HAT_META, SPRINT_CALENDAR_NAME } from '../lib/constants';
+import { SPRINT_CALENDAR_NAME } from '../lib/constants';
 import {
   addMinutesToIso,
   combineDateAndTimeIso,
   parseTimeToMinutes,
 } from '../lib/dateUtils';
 import { formatLocalDateIsoFromDate } from '../lib/nightGuardEngine';
+import {
+  buildSprintBlockDescription,
+  buildWeekSummaryEventPayload,
+} from '../lib/weekSummary';
 
 const ICAL_WEEKDAYS: Record<WeekdayIndex, string> = {
   0: 'SU',
@@ -33,6 +38,8 @@ export const TOKEN_STORAGE_KEY = 'ready_for_tuesday_gcal_token_v2';
 export const LEGACY_TOKEN_SESSION_KEY = 'ready_for_tuesday_gcal_token_v1';
 export const CLIENT_ID_STORAGE_KEY = 'ready_for_tuesday_gcal_client_id_v1';
 export const REFRESH_BLOB_STORAGE_KEY = 'ready_for_tuesday_gcal_refresh_v1';
+export const WEEK_SUMMARY_EVENTS_STORAGE_KEY =
+  'ready_for_tuesday_week_summary_events_v1';
 
 export const NO_REFRESH_TOKEN_WARNING =
   'החיבור פעיל לשעה בלבד. כדי שיישאר מחובר: בטל את ההרשאה של האפליקציה ב-myaccount.google.com/permissions ואז התחבר שוב';
@@ -511,6 +518,47 @@ function persistStoredToken(token: StoredToken | null): void {
   }
 }
 
+function loadWeekSummaryEventMap(): Record<string, string> {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(WEEK_SUMMARY_EVENTS_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, string> = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof val === 'string' && val.trim().length > 0) {
+        result[key] = val.trim();
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveWeekSummaryEventId(sprintId: string, eventId: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    const current = loadWeekSummaryEventMap();
+    current[sprintId] = eventId;
+    window.localStorage.setItem(
+      WEEK_SUMMARY_EVENTS_STORAGE_KEY,
+      JSON.stringify(current),
+    );
+  } catch {
+    // Non-fatal localStorage failure
+  }
+}
+
 function pruneCachedRanges(
   ranges: Record<string, CachedRangeEntry>,
 ): Record<string, CachedRangeEntry> {
@@ -528,6 +576,7 @@ export class GoogleCalendarService implements CalendarProvider {
   private meta: SyncMetadata = loadSyncMetadata();
   private gisLoadPromise: Promise<void> | null = null;
   private silentRefreshPromise: Promise<boolean> | null = null;
+  private weekSummarySyncQueue = new Map<string, Promise<unknown>>();
   private proactiveRenewTimerId: ReturnType<typeof setTimeout> | null = null;
   private lastRenewAttemptMs: number | null = null;
   private authFallbackUntilMs: number | null = null;
@@ -1823,11 +1872,10 @@ export class GoogleCalendarService implements CalendarProvider {
       writeCalendarId ?? this.meta.write_calendar_id,
     );
     const timeZone = getBrowserTimeZone();
-    const hatLabel = HAT_META[task.hat].label;
 
     const payload = {
       summary: task.title,
-      description: `כובע: ${hatLabel}\nהגדרת סיום: ${task.done_definition}\nצעד ראשון: ${task.first_micro_step}`,
+      description: buildSprintBlockDescription(task),
       start: {
         dateTime: toRfc3339(task.scheduled_start),
         timeZone,
@@ -1838,6 +1886,7 @@ export class GoogleCalendarService implements CalendarProvider {
       },
       extendedProperties: {
         private: {
+          rft_kind: 'sprint_block',
           readyForTuesdayTaskId: task.id,
           hat: task.hat,
           tier: task.tier,
@@ -1869,6 +1918,159 @@ export class GoogleCalendarService implements CalendarProvider {
         body: JSON.stringify(payload),
       },
     );
+    return created.id;
+  }
+
+  async updateSprintBlockStatus(
+    task: Task,
+    writeCalendarId: string | null = null,
+  ): Promise<void> {
+    if (!this.isConnected() || !task.google_event_id) {
+      return;
+    }
+
+    const calendarId =
+      writeCalendarId ??
+      this.meta.write_calendar_id ??
+      (await this.ensureSprintCalendar(null));
+
+    const payload = {
+      summary: task.title,
+      description: buildSprintBlockDescription(task),
+      extendedProperties: {
+        private: {
+          rft_kind: 'sprint_block',
+          readyForTuesdayTaskId: task.id,
+          hat: task.hat,
+          tier: task.tier,
+        },
+      },
+    };
+
+    try {
+      await this.fetchWithAuth<{ id: string }>(
+        `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(task.google_event_id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        },
+      );
+    } catch (error) {
+      if (
+        error instanceof GoogleApiError &&
+        (error.status === 404 || error.status === 410)
+      ) {
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async upsertWeekSummary(
+    sprint: WeeklySprint,
+    tasks: Task[],
+    writeCalendarId: string | null = null,
+  ): Promise<string | null> {
+    const previous = this.weekSummarySyncQueue.get(sprint.id);
+    const run = async (): Promise<string | null> => {
+      if (previous) {
+        await previous.catch(() => {
+          // Wait for prior in-flight sync for this sprint before proceeding
+        });
+      }
+      return this.upsertWeekSummaryInternal(sprint, tasks, writeCalendarId);
+    };
+
+    const currentPromise = run();
+    this.weekSummarySyncQueue.set(sprint.id, currentPromise);
+    try {
+      return await currentPromise;
+    } finally {
+      if (this.weekSummarySyncQueue.get(sprint.id) === currentPromise) {
+        this.weekSummarySyncQueue.delete(sprint.id);
+      }
+    }
+  }
+
+  private async upsertWeekSummaryInternal(
+    sprint: WeeklySprint,
+    tasks: Task[],
+    writeCalendarId: string | null = null,
+  ): Promise<string | null> {
+    if (!this.isConnected()) {
+      if (!this.wasPreviouslyConnected()) {
+        return null;
+      }
+      const refreshed = await this.trySilentRefresh();
+      if (!refreshed) {
+        return null;
+      }
+    }
+
+    const calendarId = await this.ensureSprintCalendar(
+      writeCalendarId ?? this.meta.write_calendar_id,
+    );
+    const payload = buildWeekSummaryEventPayload(sprint, tasks);
+
+    const storedMap = loadWeekSummaryEventMap();
+    const storedEventId = storedMap[sprint.id];
+    if (storedEventId) {
+      try {
+        const updated = await this.fetchWithAuth<{ id: string }>(
+          `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(storedEventId)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          },
+        );
+        const resolvedId = updated.id || storedEventId;
+        saveWeekSummaryEventId(sprint.id, resolvedId);
+        return resolvedId;
+      } catch (error) {
+        if (
+          !(
+            error instanceof GoogleApiError &&
+            (error.status === 404 || error.status === 410)
+          )
+        ) {
+          throw error;
+        }
+      }
+    }
+
+    const searchParams = new URLSearchParams();
+    searchParams.append('privateExtendedProperty', 'rft_kind=week_summary');
+    searchParams.append('privateExtendedProperty', `rft_sprint_id=${sprint.id}`);
+    searchParams.set('showDeleted', 'false');
+
+    const found = await this.fetchWithAuth<GoogleEventsListResponse>(
+      `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events?${searchParams.toString()}`,
+    );
+    const existingEvent = (found.items ?? []).find(
+      (item) => item.status !== 'cancelled' && Boolean(item.id),
+    );
+
+    if (existingEvent) {
+      const updated = await this.fetchWithAuth<{ id: string }>(
+        `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(existingEvent.id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        },
+      );
+      const resolvedId = updated.id || existingEvent.id;
+      saveWeekSummaryEventId(sprint.id, resolvedId);
+      return resolvedId;
+    }
+
+    const created = await this.fetchWithAuth<{ id: string }>(
+      `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+    saveWeekSummaryEventId(sprint.id, created.id);
     return created.id;
   }
 
@@ -2097,7 +2299,8 @@ export class GoogleCalendarService implements CalendarProvider {
       }
       if (
         item.extendedProperties?.private?.readyForTuesdayTaskId ||
-        item.extendedProperties?.private?.readyForTuesdayType === 'night_guard'
+        item.extendedProperties?.private?.readyForTuesdayType === 'night_guard' ||
+        item.extendedProperties?.private?.rft_kind === 'week_summary'
       ) {
         continue;
       }

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cloneDefaultNightGuardSettings } from '../lib/constants';
+import {
+  cloneDefaultNightGuardSettings,
+  SPRINT_CALENDAR_NAME,
+} from '../lib/constants';
+import { WEEK_SUMMARY_EVENT_SUMMARY } from '../lib/weekSummary';
 import {
   AUTH_EXCHANGE_TIMEOUT_MS,
   AUTH_REFRESH_TIMEOUT_MS,
@@ -15,7 +19,9 @@ import {
   RENEW_WINDOW_MS,
   shouldRenewToken,
   TOKEN_STORAGE_KEY,
+  WEEK_SUMMARY_EVENTS_STORAGE_KEY,
 } from '../services/googleCalendarService';
+import type { Task, WeeklySprint } from '../types';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -1549,6 +1555,392 @@ describe('GoogleCalendarService', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('week summary and sprint block status sync', () => {
+    function makeSprint(overrides: Partial<WeeklySprint> = {}): WeeklySprint {
+      return {
+        id: 'sprint-sync-1',
+        user_id: 'local-user',
+        week_start_date: '2026-12-20',
+        status: 'active',
+        has_active_studio_project: false,
+        anchor_task_id: null,
+        motzash_completed_at: '2026-12-19T19:00:00.000Z',
+        completed_at: null,
+        ...overrides,
+      };
+    }
+
+    function makeTask(overrides: Partial<Task> = {}): Task {
+      return {
+        id: 'task-sync-1',
+        user_id: 'local-user',
+        sprint_id: 'sprint-sync-1',
+        title: 'בדיקת מבחנים',
+        hat: 'teaching',
+        tier: 'must_this_week',
+        energy_slot: 'morning_peak',
+        done_definition: '20 מבחנים בדוקים',
+        first_micro_step: 'פתיחת תיקייה',
+        estimated_minutes: 60,
+        actual_minutes: 0,
+        status: 'planned',
+        rollover_count: 0,
+        scheduled_start: '2026-12-20T09:00:00',
+        scheduled_end: '2026-12-20T10:00:00',
+        google_event_id: null,
+        created_at: '2026-12-19T18:00:00.000Z',
+        updated_at: '2026-12-19T18:00:00.000Z',
+        ...overrides,
+      };
+    }
+
+    async function connectService(): Promise<GoogleCalendarService> {
+      const svc = new GoogleCalendarService();
+      svc.setCustomClientId('123456-test.apps.googleusercontent.com');
+      mockOauth2.initTokenClient.mockImplementation(
+        (config: {
+          callback: (res: { access_token: string; expires_in: number }) => void;
+        }) => ({
+          requestAccessToken: () => {
+            config.callback({ access_token: 'tok-summary', expires_in: 3600 });
+          },
+        }),
+      );
+      await svc.connect();
+      return svc;
+    }
+
+    const calendarListResponse = () =>
+      makeJsonResponse(200, {
+        items: [
+          { id: 'user@example.com', summary: 'Primary', primary: true },
+          { id: 'sprint-cal-id', summary: SPRINT_CALENDAR_NAME },
+        ],
+      });
+
+    it('returns null silently when disconnected and never previously connected', async () => {
+      const svc = new GoogleCalendarService();
+      const result = await svc.upsertWeekSummary(makeSprint(), [makeTask()]);
+      expect(result).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('creates a new week summary event via POST when none exists and caches its event ID', async () => {
+      const svc = await connectService();
+      const sprint = makeSprint();
+      const tasks = [makeTask()];
+
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { items: [] }))
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, { id: 'week-summary-ev-1' }),
+        );
+
+      const eventId = await svc.upsertWeekSummary(sprint, tasks);
+      expect(eventId).toBe('week-summary-ev-1');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const searchUrl = new URL(fetchMock.mock.calls[1]![0] as string);
+      expect(searchUrl.pathname).toContain('/calendars/sprint-cal-id/events');
+      expect(searchUrl.searchParams.getAll('privateExtendedProperty')).toEqual([
+        'rft_kind=week_summary',
+        'rft_sprint_id=sprint-sync-1',
+      ]);
+      expect(searchUrl.searchParams.get('showDeleted')).toBe('false');
+
+      const [postUrl, postInit] = fetchMock.mock.calls[2] as [
+        string,
+        RequestInit,
+      ];
+      expect(postUrl).toContain('/calendars/sprint-cal-id/events');
+      expect(postInit.method).toBe('POST');
+      const body = JSON.parse(postInit.body as string);
+      expect(body.summary).toBe(WEEK_SUMMARY_EVENT_SUMMARY);
+      expect(body.start).toEqual({ date: '2026-12-20' });
+      expect(body.end).toEqual({ date: '2026-12-21' });
+      expect(body.transparency).toBe('transparent');
+      expect(body.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'week_summary',
+          rft_sprint_id: 'sprint-sync-1',
+        },
+      });
+
+      const stored = JSON.parse(
+        localStorageMock.getItem(WEEK_SUMMARY_EVENTS_STORAGE_KEY) ?? '{}',
+      );
+      expect(stored['sprint-sync-1']).toBe('week-summary-ev-1');
+    });
+
+    it('updates via PATCH directly without POST or search when event ID is stored in localStorage', async () => {
+      localStorageMock.setItem(
+        WEEK_SUMMARY_EVENTS_STORAGE_KEY,
+        JSON.stringify({ 'sprint-sync-1': 'cached-ev-42' }),
+      );
+      const svc = await connectService();
+
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'cached-ev-42' }));
+
+      const eventId = await svc.upsertWeekSummary(makeSprint(), [makeTask()]);
+      expect(eventId).toBe('cached-ev-42');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      const [patchUrl, patchInit] = fetchMock.mock.calls[1] as [
+        string,
+        RequestInit,
+      ];
+      expect(patchUrl).toContain('/calendars/sprint-cal-id/events/cached-ev-42');
+      expect(patchInit.method).toBe('PATCH');
+    });
+
+    it('falls back to privateExtendedProperty search when stored ID returns 404 and PATCHes the first match without deleting others', async () => {
+      localStorageMock.setItem(
+        WEEK_SUMMARY_EVENTS_STORAGE_KEY,
+        JSON.stringify({ 'sprint-sync-1': 'stale-ev-99' }),
+      );
+      const svc = await connectService();
+
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(
+          makeJsonResponse(404, { error: { message: 'Not Found' } }),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, {
+            items: [
+              { id: 'found-first-ev', status: 'confirmed' },
+              { id: 'found-second-ev', status: 'confirmed' },
+            ],
+          }),
+        )
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'found-first-ev' }));
+
+      const eventId = await svc.upsertWeekSummary(makeSprint(), [makeTask()]);
+      expect(eventId).toBe('found-first-ev');
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+
+      const methods = fetchMock.mock.calls.map(
+        (c) => ((c[1] as RequestInit | undefined)?.method ?? 'GET'),
+      );
+      expect(methods).toEqual(['GET', 'PATCH', 'GET', 'PATCH']);
+      expect(fetchMock.mock.calls[3]![0]).toContain('/events/found-first-ev');
+
+      const stored = JSON.parse(
+        localStorageMock.getItem(WEEK_SUMMARY_EVENTS_STORAGE_KEY) ?? '{}',
+      );
+      expect(stored['sprint-sync-1']).toBe('found-first-ev');
+    });
+
+    it('never creates duplicate events on repeated or concurrent calls for the same sprint', async () => {
+      const svc = await connectService();
+      const sprint = makeSprint();
+      const tasks = [makeTask()];
+
+      fetchMock
+        // First call: calendarList -> search (empty) -> POST
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { items: [] }))
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'single-ev-id' }))
+        // Second call (queued after first): calendarList -> PATCH cached ID
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'single-ev-id' }));
+
+      const [firstId, secondId] = await Promise.all([
+        svc.upsertWeekSummary(sprint, tasks),
+        svc.upsertWeekSummary(sprint, tasks),
+      ]);
+
+      expect(firstId).toBe('single-ev-id');
+      expect(secondId).toBe('single-ev-id');
+
+      const postCalls = fetchMock.mock.calls.filter(
+        (c) => (c[1] as RequestInit | undefined)?.method === 'POST',
+      );
+      const patchCalls = fetchMock.mock.calls.filter(
+        (c) => (c[1] as RequestInit | undefined)?.method === 'PATCH',
+      );
+      expect(postCalls).toHaveLength(1);
+      expect(patchCalls).toHaveLength(1);
+      expect(patchCalls[0]![0]).toContain('/events/single-ev-id');
+    });
+
+    it('upsertSprintBlock includes rft_kind=sprint_block and status line in description', async () => {
+      const svc = await connectService();
+      const task = makeTask({ status: 'planned' });
+
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'block-ev-1' }));
+
+      const eventId = await svc.upsertSprintBlock(task);
+      expect(eventId).toBe('block-ev-1');
+
+      const [, postInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(postInit.method).toBe('POST');
+      const body = JSON.parse(postInit.body as string);
+      expect(body.description).toMatch(/^סטטוס: ⏳ פתוח\n/);
+      expect(body.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'sprint_block',
+          readyForTuesdayTaskId: 'task-sync-1',
+          hat: 'teaching',
+          tier: 'must_this_week',
+        },
+      });
+    });
+
+    it('updateSprintBlockStatus patches description to ✅ בוצע with rft_kind and ignores 404/410 or missing event ID', async () => {
+      const svc = await connectService();
+
+      // Missing google_event_id -> silent no-op
+      await svc.updateSprintBlockStatus(
+        makeTask({ status: 'done', google_event_id: null }),
+        'sprint-cal-id',
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Valid event ID -> PATCH with ✅ בוצע
+      fetchMock.mockResolvedValueOnce(makeJsonResponse(200, { id: 'block-ev-1' }));
+      await svc.updateSprintBlockStatus(
+        makeTask({ status: 'done', google_event_id: 'block-ev-1' }),
+        'sprint-cal-id',
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [patchUrl, patchInit] = fetchMock.mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(patchUrl).toContain('/calendars/sprint-cal-id/events/block-ev-1');
+      expect(patchInit.method).toBe('PATCH');
+      const body = JSON.parse(patchInit.body as string);
+      expect(body.summary).toBe('בדיקת מבחנים');
+      expect(body.description).toMatch(/^סטטוס: ✅ בוצע\n/);
+      expect(body.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'sprint_block',
+          readyForTuesdayTaskId: 'task-sync-1',
+          hat: 'teaching',
+          tier: 'must_this_week',
+        },
+      });
+
+      // 404 and 410 ignored silently
+      fetchMock
+        .mockResolvedValueOnce(
+          makeJsonResponse(404, { error: { message: 'Not Found' } }),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse(410, { error: { message: 'Gone' } }),
+        );
+      await expect(
+        svc.updateSprintBlockStatus(
+          makeTask({ status: 'done', google_event_id: 'missing-404' }),
+          'sprint-cal-id',
+        ),
+      ).resolves.toBeUndefined();
+      await expect(
+        svc.updateSprintBlockStatus(
+          makeTask({ status: 'done', google_event_id: 'gone-410' }),
+          'sprint-cal-id',
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('upsertSprintBlock refreshes an edited scheduled block via PATCH with updated title, description, status line, and unchanged hours, and recreates via POST on 404', async () => {
+      const svc = await connectService();
+      const scheduledStart = '2026-12-20T09:00:00.000Z';
+      const scheduledEnd = '2026-12-20T10:30:00.000Z';
+      const editedTask = makeTask({
+        title: 'הכנת סקיצה לסטודיו',
+        hat: 'studio',
+        tier: 'buffer_next_week',
+        done_definition: 'סקיצה ראשונית מאושרת',
+        first_micro_step: 'פתיחת קובץ פיגמה',
+        status: 'planned',
+        scheduled_start: scheduledStart,
+        scheduled_end: scheduledEnd,
+        google_event_id: 'block-ev-existing',
+      });
+
+      // Case 1: PATCH updates existing block in place without changing hours
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, { id: 'block-ev-existing' }),
+        );
+
+      const patchedId = await svc.upsertSprintBlock(editedTask, 'sprint-cal-id');
+      expect(patchedId).toBe('block-ev-existing');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      const [patchUrl, patchInit] = fetchMock.mock.calls[1] as [
+        string,
+        RequestInit,
+      ];
+      expect(patchUrl).toContain(
+        '/calendars/sprint-cal-id/events/block-ev-existing',
+      );
+      expect(patchInit.method).toBe('PATCH');
+      const patchBody = JSON.parse(patchInit.body as string);
+      expect(patchBody.summary).toBe('הכנת סקיצה לסטודיו');
+      expect(patchBody.description).toBe(
+        [
+          'סטטוס: ⏳ פתוח',
+          'כובע: אולפן',
+          'הגדרת סיום: סקיצה ראשונית מאושרת',
+          'צעד ראשון: פתיחת קובץ פיגמה',
+        ].join('\n'),
+      );
+      expect(patchBody.start.dateTime).toBe(scheduledStart);
+      expect(patchBody.end.dateTime).toBe(scheduledEnd);
+      expect(patchBody.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'sprint_block',
+          readyForTuesdayTaskId: 'task-sync-1',
+          hat: 'studio',
+          tier: 'buffer_next_week',
+        },
+      });
+
+      // Case 2: 404 on PATCH falls back to POST and returns the new event ID
+      fetchMock.mockClear();
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(
+          makeJsonResponse(404, { error: { message: 'Not Found' } }),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, { id: 'block-ev-recreated' }),
+        );
+
+      const doneEditedTask = { ...editedTask, status: 'done' as const };
+      const recreatedId = await svc.upsertSprintBlock(
+        doneEditedTask,
+        'sprint-cal-id',
+      );
+      expect(recreatedId).toBe('block-ev-recreated');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const methods = fetchMock.mock.calls.map(
+        (c) => (c[1] as RequestInit | undefined)?.method ?? 'GET',
+      );
+      expect(methods).toEqual(['GET', 'PATCH', 'POST']);
+      const [postUrl, postInit] = fetchMock.mock.calls[2] as [
+        string,
+        RequestInit,
+      ];
+      expect(postUrl).toMatch(/\/calendars\/sprint-cal-id\/events$/);
+      const postBody = JSON.parse(postInit.body as string);
+      expect(postBody.summary).toBe('הכנת סקיצה לסטודיו');
+      expect(postBody.description).toMatch(/^סטטוס: ✅ בוצע\n/);
+      expect(postBody.start.dateTime).toBe(scheduledStart);
+      expect(postBody.end.dateTime).toBe(scheduledEnd);
     });
   });
 });

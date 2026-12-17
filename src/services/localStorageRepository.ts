@@ -452,6 +452,27 @@ function validateTask(raw: unknown): Task | null {
     isString(raw.class_tag) && raw.class_tag.trim().length > 0
       ? raw.class_tag.trim()
       : undefined;
+  const rolledFromSprintId =
+    raw.rolled_from_sprint_id === null
+      ? null
+      : isString(raw.rolled_from_sprint_id) &&
+          raw.rolled_from_sprint_id.trim().length > 0
+        ? raw.rolled_from_sprint_id.trim()
+        : undefined;
+  const rolledScheduledStart =
+    raw.rolled_scheduled_start === null
+      ? null
+      : isString(raw.rolled_scheduled_start) &&
+          raw.rolled_scheduled_start.trim().length > 0
+        ? raw.rolled_scheduled_start.trim()
+        : undefined;
+  const rolledScheduledEnd =
+    raw.rolled_scheduled_end === null
+      ? null
+      : isString(raw.rolled_scheduled_end) &&
+          raw.rolled_scheduled_end.trim().length > 0
+        ? raw.rolled_scheduled_end.trim()
+        : undefined;
   return {
     id: raw.id,
     user_id: raw.user_id,
@@ -474,6 +495,15 @@ function validateTask(raw: unknown): Task | null {
     ...(dueDate !== undefined ? { due_date: dueDate } : {}),
     ...(classTag !== undefined ? { class_tag: classTag } : {}),
     ...(isSample !== undefined ? { is_sample: isSample } : {}),
+    ...(rolledFromSprintId !== undefined
+      ? { rolled_from_sprint_id: rolledFromSprintId }
+      : {}),
+    ...(rolledScheduledStart !== undefined
+      ? { rolled_scheduled_start: rolledScheduledStart }
+      : {}),
+    ...(rolledScheduledEnd !== undefined
+      ? { rolled_scheduled_end: rolledScheduledEnd }
+      : {}),
   };
 }
 

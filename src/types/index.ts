@@ -232,6 +232,9 @@ export interface Task {
   due_date?: string | null;
   class_tag?: string;
   is_sample?: boolean;
+  rolled_from_sprint_id?: string | null;
+  rolled_scheduled_start?: string | null;
+  rolled_scheduled_end?: string | null;
 }
 
 /** קלט ליצירת משימה חדשה */

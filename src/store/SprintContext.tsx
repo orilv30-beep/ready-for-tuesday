@@ -85,6 +85,7 @@ import {
   type FreeSlotMatch,
   type UpdateBankItemInput,
 } from '../lib/taskBankEngine';
+import { isTaskInWeekSummary } from '../lib/weekSummary';
 import {
   googleCalendarService,
   shouldRenewToken,
@@ -239,6 +240,68 @@ export interface SprintContextValue {
 const SprintContext = createContext<SprintContextValue | null>(null);
 const WEEK_SUMMARY_SYNC_DEBOUNCE_MS = 1500;
 
+export interface UpdateTaskDeps {
+  commitSnapshot: (
+    updater: (prev: AppSnapshot) => AppSnapshot,
+  ) => Promise<boolean>;
+  getSnapshot: () => AppSnapshot;
+  scheduleWeekSummarySync: () => void;
+  calendarService?: Pick<
+    typeof googleCalendarService,
+    'isConnected' | 'wasPreviouslyConnected' | 'upsertSprintBlock'
+  >;
+}
+
+export async function runUpdateTask(
+  taskId: string,
+  patch: UpdateTaskInput,
+  deps: UpdateTaskDeps,
+): Promise<void> {
+  const calendarService = deps.calendarService ?? googleCalendarService;
+  const nowIso = new Date().toISOString();
+  const saved = await deps.commitSnapshot((prev) => ({
+    ...prev,
+    tasks: prev.tasks.map((task) =>
+      task.id === taskId ? { ...task, ...patch, updated_at: nowIso } : task,
+    ),
+  }));
+  if (!saved) {
+    return;
+  }
+
+  const current = deps.getSnapshot();
+  const updatedTask = current.tasks.find((task) => task.id === taskId);
+  if (
+    updatedTask?.google_event_id &&
+    updatedTask.scheduled_start &&
+    updatedTask.scheduled_end &&
+    (calendarService.isConnected() || calendarService.wasPreviouslyConnected())
+  ) {
+    try {
+      const eventId = await calendarService.upsertSprintBlock(
+        updatedTask,
+        current.settings.write_calendar_id,
+      );
+      if (eventId && eventId !== updatedTask.google_event_id) {
+        const syncedAtIso = new Date().toISOString();
+        await deps.commitSnapshot((prev) => ({
+          ...prev,
+          tasks: prev.tasks.map((task) =>
+            task.id === taskId &&
+            task.google_event_id === updatedTask.google_event_id
+              ? { ...task, google_event_id: eventId, updated_at: syncedAtIso }
+              : task,
+          ),
+        }));
+      }
+    } catch {
+      // Non-blocking remote sprint block sync
+    }
+  }
+
+  deps.scheduleWeekSummarySync();
+}
+
 function createId(): string {
   if (
     typeof crypto !== 'undefined' &&
@@ -273,17 +336,25 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   );
   const syncOnInitRef = useRef<(() => Promise<void>) | null>(null);
   const weekSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingWeekSummarySprintRef = useRef<WeeklySprint | null>(null);
   const [obligationOverrideActive, setObligationOverrideActive] =
     useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const scheduleWeekSummarySync = useCallback(
     (sprintOverride?: WeeklySprint | null) => {
+      if (sprintOverride) {
+        pendingWeekSummarySprintRef.current = sprintOverride;
+      } else if (snapshotRef.current.activeSprint) {
+        pendingWeekSummarySprintRef.current = null;
+      }
       if (weekSummaryTimerRef.current !== null) {
         clearTimeout(weekSummaryTimerRef.current);
       }
       weekSummaryTimerRef.current = setTimeout(() => {
         weekSummaryTimerRef.current = null;
+        const pendingOverride = pendingWeekSummarySprintRef.current;
+        pendingWeekSummarySprintRef.current = null;
         if (
           !googleCalendarService.isConnected() &&
           !googleCalendarService.wasPreviouslyConnected()
@@ -291,12 +362,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           return;
         }
         const current = snapshotRef.current;
-        const targetSprint = sprintOverride ?? current.activeSprint;
+        const targetSprint = pendingOverride ?? current.activeSprint;
         if (!targetSprint) {
           return;
         }
-        const sprintTasks = current.tasks.filter(
-          (task) => task.sprint_id === targetSprint.id,
+        const sprintTasks = current.tasks.filter((task) =>
+          isTaskInWeekSummary(task, targetSprint.id),
         );
         void googleCalendarService
           .upsertWeekSummary(
@@ -318,6 +389,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         clearTimeout(weekSummaryTimerRef.current);
         weekSummaryTimerRef.current = null;
       }
+      pendingWeekSummarySprintRef.current = null;
     };
   }, []);
 
@@ -492,16 +564,11 @@ export function SprintProvider({ children }: { children: ReactNode }) {
 
   const updateTask = useCallback(
     async (taskId: string, patch: UpdateTaskInput): Promise<void> => {
-      const nowIso = new Date().toISOString();
-      const saved = await commitSnapshot((prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((task) =>
-          task.id === taskId ? { ...task, ...patch, updated_at: nowIso } : task,
-        ),
-      }));
-      if (saved) {
-        scheduleWeekSummarySync();
-      }
+      await runUpdateTask(taskId, patch, {
+        commitSnapshot,
+        getSnapshot: () => snapshotRef.current,
+        scheduleWeekSummarySync,
+      });
     },
     [commitSnapshot, scheduleWeekSummarySync],
   );

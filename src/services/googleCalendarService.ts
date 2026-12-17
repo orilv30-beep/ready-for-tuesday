@@ -1903,9 +1903,14 @@ export class GoogleCalendarService implements CalendarProvider {
             body: JSON.stringify(payload),
           },
         );
-        return updated.id;
+        return updated.id || task.google_event_id;
       } catch (error) {
-        if (!(error instanceof GoogleApiError && error.status === 404)) {
+        if (
+          !(
+            error instanceof GoogleApiError &&
+            (error.status === 404 || error.status === 410)
+          )
+        ) {
           throw error;
         }
       }

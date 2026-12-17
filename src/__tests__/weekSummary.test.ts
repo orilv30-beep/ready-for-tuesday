@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { closeSprintAndRollover } from '../lib/sprintLifecycle';
 import {
   buildSprintBlockDescription,
   buildWeekSummaryDescription,
   buildWeekSummaryEventPayload,
+  isTaskInWeekSummary,
+  ROLLED_OVER_STATUS_LABEL,
   WEEK_SUMMARY_EVENT_SUMMARY,
 } from '../lib/weekSummary';
 import type { Task, WeeklySprint } from '../types';
@@ -234,5 +237,223 @@ describe('weekSummary', () => {
         'צעד ראשון: פתיחת פרויקט Logic',
       ].join('\n'),
     );
+  });
+
+  it('includes rolled-over unfinished tasks after Monday wrap-up with original schedule or unscheduled label alongside done tasks', () => {
+    const sprint = makeSprint({
+      id: 'sprint-monday-close',
+      week_start_date: '2026-12-20',
+    });
+    const now = new Date(2026, 11, 21, 20, 15);
+
+    const initialTasks: Task[] = [
+      makeTask({
+        id: 't-done',
+        sprint_id: sprint.id,
+        title: 'בדיקת מבחנים',
+        hat: 'teaching',
+        status: 'done',
+        scheduled_start: '2026-12-20T09:00:00',
+        scheduled_end: '2026-12-20T10:00:00',
+        created_at: '2026-12-19T18:00:00.000Z',
+      }),
+      makeTask({
+        id: 't-missed-scheduled',
+        sprint_id: sprint.id,
+        title: 'עריכת מיקס',
+        hat: 'studio',
+        status: 'in_progress',
+        scheduled_start: '2026-12-21T11:00:00',
+        scheduled_end: '2026-12-21T12:30:00',
+        created_at: '2026-12-19T18:05:00.000Z',
+      }),
+      makeTask({
+        id: 't-missed-unscheduled',
+        sprint_id: sprint.id,
+        title: 'סידור מדף',
+        hat: 'home_errands',
+        status: 'planned',
+        scheduled_start: null,
+        scheduled_end: null,
+        created_at: '2026-12-19T18:10:00.000Z',
+      }),
+    ];
+
+    const wrapUp = closeSprintAndRollover(
+      sprint,
+      initialTasks,
+      '2026-12-21T20:15:00.000Z',
+    );
+    const summaryTasks = wrapUp.updatedTasks.filter((task) =>
+      isTaskInWeekSummary(task, wrapUp.closedSprint.id),
+    );
+    expect(summaryTasks).toHaveLength(3);
+
+    const desc = buildWeekSummaryDescription(
+      wrapUp.closedSprint,
+      summaryTasks,
+      now,
+    );
+    expect(desc).toBe(
+      [
+        'שבוע 20/12/2026 – 26/12/2026 | עודכן: 21/12/2026 20:15',
+        '✅ בוצע | בדיקת מבחנים | הוראה ובית ספר | ראשון 09:00–10:00',
+        `${ROLLED_OVER_STATUS_LABEL} | עריכת מיקס | אולפן | שני 11:00–12:30`,
+        `${ROLLED_OVER_STATUS_LABEL} | סידור מדף | בית וסידורים | לא שובץ`,
+      ].join('\n'),
+    );
+
+    const taskLines = desc.split('\n').slice(1);
+    for (const line of taskLines) {
+      expect(line.split(' | ')).toHaveLength(4);
+    }
+  });
+
+  it('keeps rolled-over task in old sprint summary even after it joins a new sprint and avoids duplicates', () => {
+    const oldSprint = makeSprint({
+      id: 'sprint-old',
+      week_start_date: '2026-12-20',
+      status: 'completed',
+      completed_at: '2026-12-21T20:00:00.000Z',
+    });
+    const newSprint = makeSprint({
+      id: 'sprint-new',
+      week_start_date: '2026-12-27',
+      status: 'active',
+    });
+    const now = new Date(2026, 11, 26, 21, 0);
+
+    const reEnteredTask = makeTask({
+      id: 't-reentered',
+      sprint_id: newSprint.id,
+      title: 'הכנת דף עבודה',
+      hat: 'teaching',
+      status: 'planned',
+      scheduled_start: '2026-12-27T09:00:00',
+      scheduled_end: '2026-12-27T10:00:00',
+      rolled_from_sprint_id: oldSprint.id,
+      rolled_scheduled_start: '2026-12-21T08:30:00',
+      rolled_scheduled_end: '2026-12-21T09:15:00',
+    });
+    // Edge case: task both attached to oldSprint and marked rolled_from_sprint_id === oldSprint.id
+    const sameSprintFlagged = makeTask({
+      id: 't-same-sprint',
+      sprint_id: oldSprint.id,
+      title: 'משימה ללא כפילות',
+      hat: 'studio',
+      status: 'done',
+      scheduled_start: '2026-12-20T10:00:00',
+      scheduled_end: '2026-12-20T11:00:00',
+      rolled_from_sprint_id: oldSprint.id,
+      rolled_scheduled_start: '2026-12-20T08:00:00',
+      rolled_scheduled_end: '2026-12-20T09:00:00',
+    });
+
+    const oldDesc = buildWeekSummaryDescription(
+      oldSprint,
+      [reEnteredTask, sameSprintFlagged, sameSprintFlagged],
+      now,
+    );
+    expect(oldDesc).toBe(
+      [
+        'שבוע 20/12/2026 – 26/12/2026 | עודכן: 26/12/2026 21:00',
+        '✅ בוצע | משימה ללא כפילות | אולפן | ראשון 10:00–11:00',
+        '↩️ לא הושלם – חזר לבנק | הכנת דף עבודה | הוראה ובית ספר | שני 08:30–09:15',
+      ].join('\n'),
+    );
+
+    const newDesc = buildWeekSummaryDescription(
+      newSprint,
+      [reEnteredTask, sameSprintFlagged],
+      now,
+    );
+    expect(newDesc).toBe(
+      [
+        'שבוע 27/12/2026 – 02/01/2027 | עודכן: 26/12/2026 21:00',
+        '⏳ פתוח | הכנת דף עבודה | הוראה ובית ספר | ראשון 09:00–10:00',
+      ].join('\n'),
+    );
+  });
+
+  it('orders active/done tasks first, then rolled-over tasks at the end sorted by original schedule then created_at then id', () => {
+    const sprint = makeSprint({
+      id: 'sprint-order',
+      week_start_date: '2026-12-20',
+    });
+    const now = new Date(2026, 11, 21, 21, 0);
+
+    const tasks: Task[] = [
+      makeTask({
+        id: 'r-u-b',
+        sprint_id: null,
+        status: 'backlog',
+        title: 'חזר לא משובץ ב',
+        rolled_from_sprint_id: sprint.id,
+        rolled_scheduled_start: null,
+        rolled_scheduled_end: null,
+        created_at: '2026-12-19T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'r-u-a',
+        sprint_id: null,
+        status: 'backlog',
+        title: 'חזר לא משובץ א',
+        rolled_from_sprint_id: sprint.id,
+        rolled_scheduled_start: null,
+        rolled_scheduled_end: null,
+        created_at: '2026-12-19T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'r-s-late',
+        sprint_id: null,
+        status: 'backlog',
+        title: 'חזר משובץ מאוחר',
+        rolled_from_sprint_id: sprint.id,
+        rolled_scheduled_start: '2026-12-21T14:00:00',
+        rolled_scheduled_end: '2026-12-21T15:00:00',
+        created_at: '2026-12-19T08:00:00.000Z',
+      }),
+      makeTask({
+        id: 'r-s-early',
+        sprint_id: null,
+        status: 'backlog',
+        title: 'חזר משובץ מוקדם',
+        rolled_from_sprint_id: sprint.id,
+        rolled_scheduled_start: '2026-12-20T08:00:00',
+        rolled_scheduled_end: '2026-12-20T09:00:00',
+        created_at: '2026-12-19T12:00:00.000Z',
+      }),
+      makeTask({
+        id: 'done-unscheduled',
+        sprint_id: sprint.id,
+        status: 'done',
+        title: 'בוצע לא משובץ',
+        scheduled_start: null,
+        scheduled_end: null,
+        created_at: '2026-12-19T09:00:00.000Z',
+      }),
+      makeTask({
+        id: 'done-scheduled',
+        sprint_id: sprint.id,
+        status: 'done',
+        title: 'בוצע משובץ',
+        scheduled_start: '2026-12-21T09:00:00',
+        scheduled_end: '2026-12-21T10:00:00',
+        created_at: '2026-12-19T11:00:00.000Z',
+      }),
+    ];
+
+    const lines = buildWeekSummaryDescription(sprint, tasks, now)
+      .split('\n')
+      .slice(1);
+
+    expect(lines.map((line) => line.split(' | ')[1])).toEqual([
+      'בוצע משובץ',
+      'בוצע לא משובץ',
+      'חזר משובץ מוקדם',
+      'חזר משובץ מאוחר',
+      'חזר לא משובץ א',
+      'חזר לא משובץ ב',
+    ]);
   });
 });

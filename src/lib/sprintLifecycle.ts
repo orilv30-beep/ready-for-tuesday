@@ -91,6 +91,9 @@ export function closeSprintAndRollover(
       scheduled_start: null,
       scheduled_end: null,
       google_event_id: null,
+      rolled_from_sprint_id: sprint.id,
+      rolled_scheduled_start: task.scheduled_start ?? null,
+      rolled_scheduled_end: task.scheduled_end ?? null,
       updated_at: nowIso,
     };
   });

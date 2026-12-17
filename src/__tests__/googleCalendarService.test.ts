@@ -1851,5 +1851,96 @@ describe('GoogleCalendarService', () => {
         ),
       ).resolves.toBeUndefined();
     });
+
+    it('upsertSprintBlock refreshes an edited scheduled block via PATCH with updated title, description, status line, and unchanged hours, and recreates via POST on 404', async () => {
+      const svc = await connectService();
+      const scheduledStart = '2026-12-20T09:00:00.000Z';
+      const scheduledEnd = '2026-12-20T10:30:00.000Z';
+      const editedTask = makeTask({
+        title: 'הכנת סקיצה לסטודיו',
+        hat: 'studio',
+        tier: 'buffer_next_week',
+        done_definition: 'סקיצה ראשונית מאושרת',
+        first_micro_step: 'פתיחת קובץ פיגמה',
+        status: 'planned',
+        scheduled_start: scheduledStart,
+        scheduled_end: scheduledEnd,
+        google_event_id: 'block-ev-existing',
+      });
+
+      // Case 1: PATCH updates existing block in place without changing hours
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, { id: 'block-ev-existing' }),
+        );
+
+      const patchedId = await svc.upsertSprintBlock(editedTask, 'sprint-cal-id');
+      expect(patchedId).toBe('block-ev-existing');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      const [patchUrl, patchInit] = fetchMock.mock.calls[1] as [
+        string,
+        RequestInit,
+      ];
+      expect(patchUrl).toContain(
+        '/calendars/sprint-cal-id/events/block-ev-existing',
+      );
+      expect(patchInit.method).toBe('PATCH');
+      const patchBody = JSON.parse(patchInit.body as string);
+      expect(patchBody.summary).toBe('הכנת סקיצה לסטודיו');
+      expect(patchBody.description).toBe(
+        [
+          'סטטוס: ⏳ פתוח',
+          'כובע: אולפן',
+          'הגדרת סיום: סקיצה ראשונית מאושרת',
+          'צעד ראשון: פתיחת קובץ פיגמה',
+        ].join('\n'),
+      );
+      expect(patchBody.start.dateTime).toBe(scheduledStart);
+      expect(patchBody.end.dateTime).toBe(scheduledEnd);
+      expect(patchBody.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'sprint_block',
+          readyForTuesdayTaskId: 'task-sync-1',
+          hat: 'studio',
+          tier: 'buffer_next_week',
+        },
+      });
+
+      // Case 2: 404 on PATCH falls back to POST and returns the new event ID
+      fetchMock.mockClear();
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(
+          makeJsonResponse(404, { error: { message: 'Not Found' } }),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, { id: 'block-ev-recreated' }),
+        );
+
+      const doneEditedTask = { ...editedTask, status: 'done' as const };
+      const recreatedId = await svc.upsertSprintBlock(
+        doneEditedTask,
+        'sprint-cal-id',
+      );
+      expect(recreatedId).toBe('block-ev-recreated');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const methods = fetchMock.mock.calls.map(
+        (c) => (c[1] as RequestInit | undefined)?.method ?? 'GET',
+      );
+      expect(methods).toEqual(['GET', 'PATCH', 'POST']);
+      const [postUrl, postInit] = fetchMock.mock.calls[2] as [
+        string,
+        RequestInit,
+      ];
+      expect(postUrl).toMatch(/\/calendars\/sprint-cal-id\/events$/);
+      const postBody = JSON.parse(postInit.body as string);
+      expect(postBody.summary).toBe('הכנת סקיצה לסטודיו');
+      expect(postBody.description).toMatch(/^סטטוס: ✅ בוצע\n/);
+      expect(postBody.start.dateTime).toBe(scheduledStart);
+      expect(postBody.end.dateTime).toBe(scheduledEnd);
+    });
   });
 });

@@ -16,6 +16,7 @@ import {
   SYNC_META_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
 } from '../services/googleCalendarService';
+import { validateAppSnapshot } from '../services/localStorageRepository';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -296,5 +297,98 @@ describe('backupService', () => {
 
     const parsed = parseAndValidateBackup(invalidJson);
     expect(parsed.ok).toBe(false);
+  });
+
+  it('preserves optional rolled_* task fields across repository validation and backup round-trip, and loads legacy tasks without them', () => {
+    const snapshot = createExampleSprintSnapshot('2026-12-20');
+    const [firstTask, secondTask, ...restTasks] = snapshot.tasks;
+    expect(firstTask).toBeDefined();
+    expect(secondTask).toBeDefined();
+
+    // Legacy snapshot/backup where no task has rolled_* fields
+    const legacySnapshot = {
+      ...snapshot,
+      tasks: snapshot.tasks.map((task) => {
+        const copy = { ...task };
+        delete copy.rolled_from_sprint_id;
+        delete copy.rolled_scheduled_start;
+        delete copy.rolled_scheduled_end;
+        return copy;
+      }),
+    };
+    const validatedLegacy = validateAppSnapshot(legacySnapshot);
+    expect(validatedLegacy).not.toBeNull();
+    expect(validatedLegacy?.tasks[0]?.rolled_from_sprint_id).toBeUndefined();
+
+    const legacyParsed = parseAndValidateBackup(
+      JSON.stringify({
+        app: BACKUP_APP_ID,
+        schemaVersion: BACKUP_SCHEMA_VERSION,
+        exportedAt: '2026-12-20T10:00:00.000Z',
+        snapshot: legacySnapshot,
+      }),
+    );
+    expect(legacyParsed.ok).toBe(true);
+
+    // Snapshot with rolled_* fields (both scheduled and unscheduled/null)
+    const rolledSnapshot = {
+      ...snapshot,
+      tasks: [
+        {
+          ...firstTask!,
+          sprint_id: null,
+          status: 'backlog' as const,
+          scheduled_start: null,
+          scheduled_end: null,
+          rolled_from_sprint_id: 'sprint-closed-1',
+          rolled_scheduled_start: '2026-12-21T09:00:00',
+          rolled_scheduled_end: '2026-12-21T10:30:00',
+        },
+        {
+          ...secondTask!,
+          sprint_id: null,
+          status: 'backlog' as const,
+          scheduled_start: null,
+          scheduled_end: null,
+          rolled_from_sprint_id: 'sprint-closed-1',
+          rolled_scheduled_start: null,
+          rolled_scheduled_end: null,
+        },
+        ...restTasks,
+      ],
+    };
+
+    const validatedRolled = validateAppSnapshot(rolledSnapshot);
+    expect(validatedRolled).not.toBeNull();
+    expect(validatedRolled?.tasks[0]).toMatchObject({
+      rolled_from_sprint_id: 'sprint-closed-1',
+      rolled_scheduled_start: '2026-12-21T09:00:00',
+      rolled_scheduled_end: '2026-12-21T10:30:00',
+    });
+    expect(validatedRolled?.tasks[1]).toMatchObject({
+      rolled_from_sprint_id: 'sprint-closed-1',
+      rolled_scheduled_start: null,
+      rolled_scheduled_end: null,
+    });
+
+    const payload = createBackupPayload(
+      rolledSnapshot,
+      undefined,
+      new Date('2026-12-21T21:00:00.000Z'),
+    );
+    const parsed = parseAndValidateBackup(serializeBackup(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.payload.snapshot.tasks[0]).toMatchObject({
+      rolled_from_sprint_id: 'sprint-closed-1',
+      rolled_scheduled_start: '2026-12-21T09:00:00',
+      rolled_scheduled_end: '2026-12-21T10:30:00',
+    });
+    expect(parsed.payload.snapshot.tasks[1]).toMatchObject({
+      rolled_from_sprint_id: 'sprint-closed-1',
+      rolled_scheduled_start: null,
+      rolled_scheduled_end: null,
+    });
   });
 });

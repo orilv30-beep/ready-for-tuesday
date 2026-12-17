@@ -149,6 +149,83 @@ describe('sprintLifecycle', () => {
     const doneTask = result.updatedTasks.find((t) => t.id === 't-done');
     expect(doneTask?.status).toBe('done');
     expect(doneTask?.sprint_id).toBe('sprint-1');
+    expect(doneTask?.rolled_from_sprint_id).toBeUndefined();
+    expect(doneTask?.rolled_scheduled_start).toBeUndefined();
+    expect(doneTask?.rolled_scheduled_end).toBeUndefined();
+  });
+
+  it('records rolled_from_sprint_id and original schedule on unfinished tasks while leaving done and backlog tasks untouched', () => {
+    const sprint = makeSprint({ id: 'sprint-close-1' });
+    const tasks: Task[] = [
+      makeTask({
+        id: 't-done',
+        sprint_id: 'sprint-close-1',
+        status: 'done',
+        scheduled_start: '2026-12-20T08:30:00',
+        scheduled_end: '2026-12-20T09:15:00',
+      }),
+      makeTask({
+        id: 't-unfinished-scheduled',
+        sprint_id: 'sprint-close-1',
+        status: 'planned',
+        scheduled_start: '2026-12-21T10:00:00',
+        scheduled_end: '2026-12-21T11:30:00',
+      }),
+      makeTask({
+        id: 't-unfinished-unscheduled',
+        sprint_id: 'sprint-close-1',
+        status: 'in_progress',
+        scheduled_start: null,
+        scheduled_end: null,
+        google_event_id: null,
+      }),
+      makeTask({
+        id: 't-already-backlog',
+        sprint_id: null,
+        status: 'backlog',
+        scheduled_start: null,
+        scheduled_end: null,
+        google_event_id: null,
+      }),
+    ];
+
+    const nowIso = '2026-12-21T20:30:00Z';
+    const result = closeSprintAndRollover(sprint, tasks, nowIso);
+
+    const rolledScheduled = result.updatedTasks.find(
+      (t) => t.id === 't-unfinished-scheduled',
+    );
+    expect(rolledScheduled).toMatchObject({
+      sprint_id: null,
+      status: 'backlog',
+      scheduled_start: null,
+      scheduled_end: null,
+      google_event_id: null,
+      rolled_from_sprint_id: 'sprint-close-1',
+      rolled_scheduled_start: '2026-12-21T10:00:00',
+      rolled_scheduled_end: '2026-12-21T11:30:00',
+    });
+
+    const rolledUnscheduled = result.updatedTasks.find(
+      (t) => t.id === 't-unfinished-unscheduled',
+    );
+    expect(rolledUnscheduled).toMatchObject({
+      sprint_id: null,
+      status: 'backlog',
+      scheduled_start: null,
+      scheduled_end: null,
+      rolled_from_sprint_id: 'sprint-close-1',
+      rolled_scheduled_start: null,
+      rolled_scheduled_end: null,
+    });
+
+    const doneTask = result.updatedTasks.find((t) => t.id === 't-done');
+    expect(doneTask).toEqual(tasks[0]);
+
+    const backlogTask = result.updatedTasks.find(
+      (t) => t.id === 't-already-backlog',
+    );
+    expect(backlogTask).toEqual(tasks[3]);
   });
 
   it('splits a stuck rollover task into two smaller clean backlog tasks', () => {

@@ -12,7 +12,9 @@ import {
 import { useSprint } from '../../store/SprintContext';
 import { EmptyState, ErrorBanner } from '../ui/AsyncStateView';
 import { DistractionReturnBanner } from './DistractionReturnBanner';
+import { EarlyExitConfirmModal } from './EarlyExitConfirmModal';
 import { FocusParkingLot } from './FocusParkingLot';
+import { FocusPushPrompt } from './FocusPushPrompt';
 import { FocusTaskCard } from './FocusTaskCard';
 import { FocusTopBar } from './FocusTopBar';
 import { HardStopModal } from './HardStopModal';
@@ -50,6 +52,7 @@ export function FocusModeScreen({ onMinimize }: FocusModeScreenProps) {
   const isPausedRef = useRef(timer.isPaused);
   isPausedRef.current = timer.isPaused;
   const [showDistractionBanner, setShowDistractionBanner] = useState(false);
+  const [earlyExitConfirmOpen, setEarlyExitConfirmOpen] = useState(false);
 
   const keepScreenAwake = settings.focus_keep_screen_awake !== false;
   const soundEnabled = settings.focus_sound_enabled !== false;
@@ -216,18 +219,34 @@ export function FocusModeScreen({ onMinimize }: FocusModeScreenProps) {
             capturedCount={sessionCapturedCount}
             onCapture={(text, taskId) => addParkingLotItem(text, taskId)}
           />
+
+          <FocusPushPrompt
+            session={activeFocusSession}
+            taskTitle={focusTask.title}
+          />
         </div>
 
         <div className="pt-1 flex justify-center">
           <button
             type="button"
-            onClick={() => void exitFocusTemporarily()}
+            onClick={() => setEarlyExitConfirmOpen(true)}
             className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-xs font-medium text-[#8C7D70] hover:bg-[#EFE4D2]/70 hover:text-[#2E241C] transition-colors cursor-pointer"
           >
             סיים סשן מוקדם וחזור
           </button>
         </div>
       </main>
+
+      <EarlyExitConfirmModal
+        isOpen={earlyExitConfirmOpen && !timer.isHardStopReached}
+        taskTitle={focusTask.title}
+        elapsedMinutes={timer.elapsedMinutes}
+        onContinueFocus={() => setEarlyExitConfirmOpen(false)}
+        onConfirmExit={() => {
+          setEarlyExitConfirmOpen(false);
+          void exitFocusTemporarily();
+        }}
+      />
 
       <HardStopModal
         isOpen={timer.isHardStopReached}

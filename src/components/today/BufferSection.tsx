@@ -1,4 +1,4 @@
-import { Check, Play } from 'lucide-react';
+import { Check, Pencil, Play } from 'lucide-react';
 import type { Task } from '../../types';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
@@ -9,6 +9,7 @@ export interface BufferSectionProps {
   mustCompleted: boolean;
   onToggleDone: (taskId: string) => void;
   onStartFocus: (taskId: string) => void;
+  onEditTask?: (task: Task) => void;
 }
 
 export function BufferSection({
@@ -16,6 +17,7 @@ export function BufferSection({
   mustCompleted,
   onToggleDone,
   onStartFocus,
+  onEditTask,
 }: BufferSectionProps) {
   if (tasks.length === 0) {
     return null;
@@ -80,6 +82,17 @@ export function BufferSection({
                 <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full sm:shrink-0">
                   {task.is_sample && <SampleBadge />}
                   <HatBadge hat={task.hat} tier="buffer_next_week" />
+                  {onEditTask && (
+                    <button
+                      type="button"
+                      onClick={() => onEditTask(task)}
+                      title="ערוך משימה"
+                      aria-label="ערוך משימה"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                   {!isDone && (
                     <button
                       type="button"

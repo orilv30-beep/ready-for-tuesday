@@ -42,6 +42,15 @@ export const CLIENT_ID_STORAGE_KEY = 'ready_for_tuesday_gcal_client_id_v1';
 export const REFRESH_BLOB_STORAGE_KEY = 'ready_for_tuesday_gcal_refresh_v1';
 export const WEEK_SUMMARY_EVENTS_STORAGE_KEY =
   'ready_for_tuesday_week_summary_events_v1';
+export const WEEKLY_REMINDER_EVENTS_STORAGE_KEY =
+  'ready_for_tuesday_reminder_events_v1';
+
+export type WeeklyReminderKey = 'motzash_planning' | 'monday_wrapup';
+
+export interface WeeklyReminderEventIds {
+  motzash_planning: string;
+  monday_wrapup: string;
+}
 
 export const NO_REFRESH_TOKEN_WARNING =
   'החיבור פעיל לשעה בלבד. כדי שיישאר מחובר: בטל את ההרשאה של האפליקציה ב-myaccount.google.com/permissions ואז התחבר שוב';
@@ -569,6 +578,135 @@ function saveWeekSummaryEventId(sprintId: string, eventId: string): void {
   } catch {
     // Non-fatal localStorage failure
   }
+}
+
+function loadWeeklyReminderEventMap(): Partial<Record<WeeklyReminderKey, string>> {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(WEEKLY_REMINDER_EVENTS_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const record = parsed as Record<string, unknown>;
+    const result: Partial<Record<WeeklyReminderKey, string>> = {};
+    for (const key of ['motzash_planning', 'monday_wrapup'] as const) {
+      const val = record[key];
+      if (typeof val === 'string' && val.trim().length > 0) {
+        result[key] = val.trim();
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveWeeklyReminderEventMap(
+  map: Partial<Record<WeeklyReminderKey, string>>,
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(WEEKLY_REMINDER_EVENTS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(
+        WEEKLY_REMINDER_EVENTS_STORAGE_KEY,
+        JSON.stringify(map),
+      );
+    }
+  } catch {
+    // Non-fatal localStorage failure
+  }
+}
+
+const WEEKLY_REMINDER_SPECS: Record<
+  WeeklyReminderKey,
+  {
+    summary: string;
+    description: string;
+    weekday: WeekdayIndex;
+    byDay: 'SA' | 'MO';
+    hour: number;
+    minute: number;
+    durationMinutes: number;
+  }
+> = {
+  motzash_planning: {
+    summary: 'תכנון שבועי – מוכן לשלישי',
+    description: 'פתח את האפליקציה → תכנון מוצ"ש',
+    weekday: 6,
+    byDay: 'SA',
+    hour: 20,
+    minute: 0,
+    durationMinutes: 15,
+  },
+  monday_wrapup: {
+    summary: 'סיכום ספרינט – מוכן לשלישי',
+    description: 'סגירת הספרינט בטקס סיכום יום שני',
+    weekday: 1,
+    byDay: 'MO',
+    hour: 20,
+    minute: 0,
+    durationMinutes: 15,
+  },
+};
+
+function buildWeeklyReminderPayload(
+  key: WeeklyReminderKey,
+  timeZone: string,
+  now: Date,
+) {
+  const spec = WEEKLY_REMINDER_SPECS[key];
+  const deltaDays = (spec.weekday - now.getDay() + 7) % 7;
+  const candidate = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + deltaDays,
+    spec.hour,
+    spec.minute,
+    0,
+    0,
+  );
+  if (candidate.getTime() <= now.getTime()) {
+    candidate.setDate(candidate.getDate() + 7);
+  }
+  const dateIso = formatLocalDateIsoFromDate(candidate);
+  const hhmm = `${String(spec.hour).padStart(2, '0')}:${String(spec.minute).padStart(2, '0')}`;
+  const startLocalIso = combineDateAndTimeIso(dateIso, hhmm);
+  const endLocalIso = addMinutesToIso(startLocalIso, spec.durationMinutes);
+
+  return {
+    summary: spec.summary,
+    description: spec.description,
+    start: {
+      dateTime: toRfc3339(startLocalIso),
+      timeZone,
+    },
+    end: {
+      dateTime: toRfc3339(endLocalIso),
+      timeZone,
+    },
+    recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${spec.byDay}`],
+    transparency: 'transparent',
+    reminders: {
+      useDefault: false,
+      overrides: [{ method: 'popup', minutes: 0 }],
+    },
+    extendedProperties: {
+      private: {
+        rft_kind: 'reminder',
+        rft_reminder: key,
+      },
+    },
+  };
 }
 
 function pruneCachedRanges(
@@ -1948,6 +2086,10 @@ export class GoogleCalendarService implements CalendarProvider {
         dateTime: toRfc3339(task.scheduled_end),
         timeZone,
       },
+      reminders: {
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 5 }],
+      },
       extendedProperties: {
         private: {
           rft_kind: 'sprint_block',
@@ -2006,6 +2148,10 @@ export class GoogleCalendarService implements CalendarProvider {
     const payload = {
       summary: task.title,
       description: buildSprintBlockDescription(task),
+      reminders: {
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 5 }],
+      },
       extendedProperties: {
         private: {
           rft_kind: 'sprint_block',
@@ -2039,6 +2185,7 @@ export class GoogleCalendarService implements CalendarProvider {
     sprint: WeeklySprint,
     tasks: Task[],
     writeCalendarId: string | null = null,
+    schoolPlans?: Record<string, string[]>,
   ): Promise<string | null> {
     const previous = this.weekSummarySyncQueue.get(sprint.id);
     const run = async (): Promise<string | null> => {
@@ -2047,7 +2194,12 @@ export class GoogleCalendarService implements CalendarProvider {
           // Wait for prior in-flight sync for this sprint before proceeding
         });
       }
-      return this.upsertWeekSummaryInternal(sprint, tasks, writeCalendarId);
+      return this.upsertWeekSummaryInternal(
+        sprint,
+        tasks,
+        writeCalendarId,
+        schoolPlans,
+      );
     };
 
     const currentPromise = run();
@@ -2065,6 +2217,7 @@ export class GoogleCalendarService implements CalendarProvider {
     sprint: WeeklySprint,
     tasks: Task[],
     writeCalendarId: string | null = null,
+    schoolPlans?: Record<string, string[]>,
   ): Promise<string | null> {
     if (!this.isConnected()) {
       if (!this.wasPreviouslyConnected()) {
@@ -2079,7 +2232,12 @@ export class GoogleCalendarService implements CalendarProvider {
     const calendarId = await this.ensureSprintCalendar(
       writeCalendarId ?? this.meta.write_calendar_id,
     );
-    const payload = buildWeekSummaryEventPayload(sprint, tasks);
+    const payload = buildWeekSummaryEventPayload(
+      sprint,
+      tasks,
+      undefined,
+      schoolPlans,
+    );
 
     const storedMap = loadWeekSummaryEventMap();
     const storedEventId = storedMap[sprint.id];
@@ -2282,6 +2440,162 @@ export class GoogleCalendarService implements CalendarProvider {
     await this.deleteSprintBlock(googleEventId, writeCalendarId);
   }
 
+  async upsertWeeklyReminders(
+    writeCalendarId: string | null = null,
+    now: Date = new Date(),
+  ): Promise<WeeklyReminderEventIds> {
+    if (!this.isConnected()) {
+      const refreshed = this.wasPreviouslyConnected()
+        ? await this.trySilentRefresh()
+        : false;
+      if (!refreshed) {
+        throw new Error('יש להתחבר ל-Google Calendar לפני סנכרון תזכורות שבועיות.');
+      }
+    }
+
+    const calendarId = await this.ensureSprintCalendar(
+      writeCalendarId ?? this.meta.write_calendar_id,
+    );
+    const timeZone = getBrowserTimeZone();
+    const storedMap = loadWeeklyReminderEventMap();
+    const resolvedIds: Partial<Record<WeeklyReminderKey, string>> = {
+      ...storedMap,
+    };
+
+    for (const key of ['motzash_planning', 'monday_wrapup'] as const) {
+      const payload = buildWeeklyReminderPayload(key, timeZone, now);
+      const storedEventId = resolvedIds[key];
+      let savedId: string | null = null;
+
+      if (storedEventId) {
+        try {
+          const updated = await this.fetchWithAuth<{ id: string }>(
+            `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(storedEventId)}`,
+            {
+              method: 'PATCH',
+              body: JSON.stringify(payload),
+            },
+          );
+          savedId = updated.id || storedEventId;
+        } catch (error) {
+          if (
+            !(
+              error instanceof GoogleApiError &&
+              (error.status === 404 || error.status === 410)
+            )
+          ) {
+            throw error;
+          }
+        }
+      }
+
+      if (!savedId) {
+        const searchParams = new URLSearchParams();
+        searchParams.append('privateExtendedProperty', 'rft_kind=reminder');
+        searchParams.append('privateExtendedProperty', `rft_reminder=${key}`);
+        searchParams.set('showDeleted', 'false');
+
+        const found = await this.fetchWithAuth<GoogleEventsListResponse>(
+          `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events?${searchParams.toString()}`,
+        );
+        const existingEvent = (found.items ?? []).find(
+          (item) => item.status !== 'cancelled' && Boolean(item.id),
+        );
+
+        if (existingEvent) {
+          const updated = await this.fetchWithAuth<{ id: string }>(
+            `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(existingEvent.id)}`,
+            {
+              method: 'PATCH',
+              body: JSON.stringify(payload),
+            },
+          );
+          savedId = updated.id || existingEvent.id;
+        } else {
+          const created = await this.fetchWithAuth<{ id: string }>(
+            `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events`,
+            {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            },
+          );
+          savedId = created.id;
+        }
+      }
+
+      resolvedIds[key] = savedId;
+      saveWeeklyReminderEventMap(resolvedIds);
+    }
+
+    return {
+      motzash_planning: resolvedIds.motzash_planning!,
+      monday_wrapup: resolvedIds.monday_wrapup!,
+    };
+  }
+
+  async removeWeeklyReminders(
+    writeCalendarId: string | null = null,
+  ): Promise<void> {
+    if (!this.isConnected()) {
+      const refreshed = this.wasPreviouslyConnected()
+        ? await this.trySilentRefresh()
+        : false;
+      if (!refreshed) {
+        throw new Error('יש להתחבר ל-Google Calendar לפני הסרת תזכורות שבועיות.');
+      }
+    }
+
+    const calendarId =
+      writeCalendarId ??
+      this.meta.write_calendar_id ??
+      (await this.ensureSprintCalendar(null));
+    const storedMap = loadWeeklyReminderEventMap();
+    const nextMap: Partial<Record<WeeklyReminderKey, string>> = { ...storedMap };
+
+    for (const key of ['motzash_planning', 'monday_wrapup'] as const) {
+      const idsToDelete = new Set<string>();
+      const storedEventId = nextMap[key];
+      if (storedEventId) {
+        idsToDelete.add(storedEventId);
+      } else {
+        const searchParams = new URLSearchParams();
+        searchParams.append('privateExtendedProperty', 'rft_kind=reminder');
+        searchParams.append('privateExtendedProperty', `rft_reminder=${key}`);
+        searchParams.set('showDeleted', 'false');
+
+        const found = await this.fetchWithAuth<GoogleEventsListResponse>(
+          `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events?${searchParams.toString()}`,
+        );
+        for (const item of found.items ?? []) {
+          if (item.status !== 'cancelled' && item.id) {
+            idsToDelete.add(item.id);
+          }
+        }
+      }
+
+      for (const eventId of idsToDelete) {
+        try {
+          await this.fetchWithAuth<void>(
+            `${GCAL_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+            { method: 'DELETE' },
+          );
+        } catch (error) {
+          if (
+            !(
+              error instanceof GoogleApiError &&
+              (error.status === 404 || error.status === 410)
+            )
+          ) {
+            throw error;
+          }
+        }
+      }
+
+      delete nextMap[key];
+      saveWeeklyReminderEventMap(nextMap);
+    }
+  }
+
   private markNeedsReconnect(): void {
     this.connectNotice = null;
     this.setSyncState({
@@ -2369,7 +2683,8 @@ export class GoogleCalendarService implements CalendarProvider {
       if (
         item.extendedProperties?.private?.readyForTuesdayTaskId ||
         item.extendedProperties?.private?.readyForTuesdayType === 'night_guard' ||
-        item.extendedProperties?.private?.rft_kind === 'week_summary'
+        item.extendedProperties?.private?.rft_kind === 'week_summary' ||
+        item.extendedProperties?.private?.rft_kind === 'reminder'
       ) {
         continue;
       }

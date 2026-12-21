@@ -1,4 +1,4 @@
-import { Check, Lock, Play, Sparkles, Unlock } from 'lucide-react';
+import { Check, Lock, Pencil, Play, Sparkles, Unlock } from 'lucide-react';
 import type { SprintProgress, Task } from '../../types';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -13,6 +13,7 @@ export interface ObligationGateSectionProps {
   onRevokeOverride: () => void;
   onToggleDone: (taskId: string) => void;
   onStartFocus: (taskId: string) => void;
+  onEditTask?: (task: Task) => void;
 }
 
 export function ObligationGateSection({
@@ -23,6 +24,7 @@ export function ObligationGateSection({
   onRevokeOverride,
   onToggleDone,
   onStartFocus,
+  onEditTask,
 }: ObligationGateSectionProps) {
   const isUnlocked = progress.obligation_gate_unlocked || overrideActive;
   const remainingMust = Math.max(0, progress.must_total - progress.must_done);
@@ -186,6 +188,17 @@ export function ObligationGateSection({
                     <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full sm:shrink-0">
                       {task.is_sample && <SampleBadge />}
                       <HatBadge hat="personal_projects" />
+                      {onEditTask && (
+                        <button
+                          type="button"
+                          onClick={() => onEditTask(task)}
+                          title="ערוך משימה"
+                          aria-label="ערוך משימה"
+                          className="flex h-11 w-11 items-center justify-center rounded-xl text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
                       {!isDone && (
                         <button
                           type="button"

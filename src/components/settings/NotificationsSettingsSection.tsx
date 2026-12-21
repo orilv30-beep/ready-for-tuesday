@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Bell, Info, Smartphone } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, BellRing, Info, Send, Smartphone } from 'lucide-react';
 import type {
   NightGuardSettings,
   NotificationSettings,
@@ -11,6 +11,16 @@ import {
   isNotificationApiSupported,
   type BrowserNotificationPermission,
 } from '../../lib/notificationEngine';
+import {
+  getCurrentSubscription,
+  getPushPermissionState,
+  getPushWorkerUrl,
+  isPushSupported,
+  sendTestPush,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from '../../lib/pushClient';
+import { Button } from '../ui/Button';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
 
 export interface NotificationsSettingsSectionProps {
@@ -42,6 +52,39 @@ const PERMISSION_LABELS: Record<
   },
 };
 
+type PushUiStatus =
+  | 'unsupported'
+  | 'needs_home_screen'
+  | 'pending'
+  | 'active'
+  | 'blocked';
+
+const PUSH_STATUS_META: Record<
+  PushUiStatus,
+  { text: string; badgeClass: string }
+> = {
+  active: {
+    text: 'פעיל',
+    badgeClass: 'bg-[#EEF4E8] text-[#4A6B42]',
+  },
+  pending: {
+    text: 'ממתין להפעלה',
+    badgeClass: 'bg-[#F4EFE6] text-[#5E5045]',
+  },
+  blocked: {
+    text: 'נחסם',
+    badgeClass: 'bg-[#FDF2F0] text-[#B44332]',
+  },
+  needs_home_screen: {
+    text: 'דורש הוספה למסך הבית',
+    badgeClass: 'bg-[#FBF4EA] text-[#8B5A2B]',
+  },
+  unsupported: {
+    text: 'לא נתמך',
+    badgeClass: 'bg-[#F4EFE6] text-[#8C7D70]',
+  },
+};
+
 export function NotificationsSettingsSection({
   draft,
   weeklySchedule,
@@ -52,13 +95,102 @@ export function NotificationsSettingsSection({
     () => getBrowserNotificationPermission(),
   );
   const [permissionNote, setPermissionNote] = useState<string | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
+  const [pushLoading, setPushLoading] = useState<
+    'idle' | 'subscribe' | 'unsubscribe' | 'test'
+  >('idle');
+  const [pushFeedback, setPushFeedback] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const supported = isNotificationApiSupported();
+  const pushSupported = isPushSupported();
+  const pushWorkerUrl = getPushWorkerUrl();
+  const isPushConfigured = pushWorkerUrl.length > 0;
   const iosNeedsHomeScreen = isIosSafariNotStandalone();
 
-  useEffect(() => {
+  const refreshPushState = useCallback(async () => {
     setPermission(getBrowserNotificationPermission());
-  }, []);
+    if (!pushSupported) {
+      setPushSubscribed(false);
+      return;
+    }
+    const existing = await getCurrentSubscription();
+    setPushSubscribed(Boolean(existing));
+  }, [pushSupported]);
+
+  useEffect(() => {
+    void refreshPushState();
+  }, [refreshPushState]);
+
+  const pushPermission = getPushPermissionState();
+  const pushStatus: PushUiStatus = iosNeedsHomeScreen
+    ? 'needs_home_screen'
+    : !pushSupported
+      ? 'unsupported'
+      : pushPermission === 'denied'
+        ? 'blocked'
+        : pushSubscribed && pushPermission === 'granted'
+          ? 'active'
+          : 'pending';
+  const pushStatusBadge = PUSH_STATUS_META[pushStatus];
+
+  const handleSubscribePush = async () => {
+    setPushFeedback(null);
+    setPushLoading('subscribe');
+    const result = await subscribeToPush();
+    setPushLoading('idle');
+    await refreshPushState();
+    if (result.ok) {
+      setPushFeedback({
+        kind: 'success',
+        text: 'התראות הפוש הופעלו בהצלחה. תקבל התראה בסיום טיימר הפוקוס גם כשהמסך נעול.',
+      });
+    } else {
+      setPushFeedback({
+        kind: 'error',
+        text: result.error ?? 'הפעלת התראות הפוש נכשלה.',
+      });
+    }
+  };
+
+  const handleUnsubscribePush = async () => {
+    setPushFeedback(null);
+    setPushLoading('unsubscribe');
+    const result = await unsubscribeFromPush();
+    setPushLoading('idle');
+    await refreshPushState();
+    if (result.ok) {
+      setPushFeedback({
+        kind: 'success',
+        text: 'התראות הפוש כובו במכשיר זה.',
+      });
+    } else {
+      setPushFeedback({
+        kind: 'error',
+        text: result.error ?? 'כיבוי התראות הפוש נכשל.',
+      });
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setPushFeedback(null);
+    setPushLoading('test');
+    const result = await sendTestPush();
+    setPushLoading('idle');
+    if (result.ok) {
+      setPushFeedback({
+        kind: 'success',
+        text: 'התראת בדיקה תוזמנה! ניתן לנעול את המסך — ההתראה תגיע בתוך כדקה.',
+      });
+    } else {
+      setPushFeedback({
+        kind: 'error',
+        text: result.error ?? 'שליחת התראת הבדיקה נכשלה.',
+      });
+    }
+  };
 
   const enabledPickupDaysCount = Object.values(weeklySchedule).filter(
     (day) => day.pickup.enabled,
@@ -267,6 +399,113 @@ export function NotificationsSettingsSection({
           </p>
         </>
       )}
+
+      {/* Web Push (background / lock-screen focus timer notifications) */}
+      <div className="mt-4 space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 text-sm font-bold text-[#2E241C]">
+            <BellRing
+              className="h-4 w-4 shrink-0 text-[#6B4423]"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 break-words">
+              התראות פוש (גם כשהמסך נעול)
+            </span>
+          </div>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pushStatusBadge.badgeClass}`}
+          >
+            {pushStatusBadge.text}
+          </span>
+        </div>
+
+        <p className="text-xs text-[#5E5045] leading-relaxed">
+          שולח התראה למכשיר בסיום טיימר הפוקוס גם כשהמסך נעול או כשהאפליקציה ברקע.
+        </p>
+
+        {iosNeedsHomeScreen && (
+          <div className="flex items-start gap-2 rounded-xl border border-[#D4A77A] bg-[#FBF4EA] p-2.5 text-xs text-[#5E5045] leading-relaxed">
+            <Smartphone
+              className="h-4 w-4 shrink-0 text-[#6B4423] mt-0.5"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1 space-y-1 break-words">
+              <p className="font-medium text-[#2E241C]">
+                כדי לקבל התראות באייפון יש להוסיף את האפליקציה למסך הבית
+              </p>
+              <p>
+                בספארי לחץ על כפתור השיתוף ← &quot;הוסף למסך הבית&quot;, ולאחר מכן פתח את האפליקציה ממסך הבית והפעל כאן.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!isPushConfigured && (
+          <p className="rounded-lg border border-[#E2D6C5] bg-white px-2.5 py-2 text-xs text-[#5E5045]">
+            שירות ההתראות עדיין לא הופעל
+          </p>
+        )}
+
+        {pushStatus === 'blocked' && (
+          <p className="rounded-lg border border-[#E5B8B0] bg-[#FDF2F0] px-2.5 py-2 text-xs text-[#8E2F21]">
+            התראות הפוש נחסמו בהגדרות הדפדפן או המכשיר. יש לאשר התראות בהגדרות האתר ולנסות שוב.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {pushStatus !== 'active' ? (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={
+                !isPushConfigured ||
+                iosNeedsHomeScreen ||
+                !pushSupported ||
+                pushStatus === 'blocked'
+              }
+              loading={pushLoading === 'subscribe'}
+              onClick={() => void handleSubscribePush()}
+            >
+              הפעל התראות פוש
+            </Button>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!isPushConfigured || pushLoading !== 'idle'}
+                loading={pushLoading === 'test'}
+                onClick={() => void handleSendTestPush()}
+              >
+                <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                שלח התראת בדיקה
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={pushLoading !== 'idle'}
+                loading={pushLoading === 'unsubscribe'}
+                onClick={() => void handleUnsubscribePush()}
+              >
+                כבה
+              </Button>
+            </>
+          )}
+        </div>
+
+        {pushFeedback && (
+          <p
+            role={pushFeedback.kind === 'error' ? 'alert' : 'status'}
+            className={
+              pushFeedback.kind === 'error'
+                ? 'rounded-lg border border-[#E5B8B0] bg-[#FDF2F0] px-2.5 py-2 text-xs text-[#8E2F21]'
+                : 'rounded-lg border border-[#C6D8BC] bg-[#EEF4E8] px-2.5 py-2 text-xs text-[#3C5B35]'
+            }
+          >
+            {pushFeedback.text}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

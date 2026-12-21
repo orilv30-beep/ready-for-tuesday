@@ -25,6 +25,7 @@ import {
   isSchoolTaskBlock,
 } from '../../lib/schoolTimeEngine';
 import { Button } from '../ui/Button';
+import { CalendarSyncBadge } from '../ui/CalendarSyncBadge';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
 import { SampleBadge } from '../ui/SampleBadge';
@@ -242,16 +243,23 @@ export function MidweekDayScheduleCard({
                       <p className="text-sm font-bold text-[#2E241C] leading-snug break-words">
                         {task.title}
                       </p>
-                      <p className="text-xs text-[#5E5045]">
-                        <span dir="ltr" className="tabular-nums font-semibold">
-                          {startStr}–{endStr}
-                        </span>{' '}
-                        •{' '}
-                        <span dir="ltr" className="tabular-nums">
-                          {blockDuration}
-                        </span>{' '}
-                        דק&apos;
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#5E5045]">
+                        <span>
+                          <span dir="ltr" className="tabular-nums font-semibold">
+                            {startStr}–{endStr}
+                          </span>{' '}
+                          •{' '}
+                          <span dir="ltr" className="tabular-nums">
+                            {blockDuration}
+                          </span>{' '}
+                          דק&apos;
+                        </span>
+                        <CalendarSyncBadge
+                          scheduledStart={task.scheduled_start}
+                          scheduledEnd={task.scheduled_end}
+                          googleEventId={task.google_event_id}
+                        />
+                      </div>
                     </div>
 
                     <button

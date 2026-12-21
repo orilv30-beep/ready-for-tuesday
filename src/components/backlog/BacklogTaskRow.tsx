@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, Pencil, Plus, Scissors, Trash2 } from 'lucide-react';
 import type { Task } from '../../types';
+import { HAT_META } from '../../lib/constants';
 import { isRolloverSplitRecommended } from '../../lib/gatekeeperEngine';
 import { HatBadge } from '../ui/HatBadge';
 import { SampleBadge } from '../ui/SampleBadge';
@@ -8,6 +9,7 @@ import { SampleBadge } from '../ui/SampleBadge';
 interface BacklogTaskRowProps {
   task: Task;
   inSprint: boolean;
+  showHatBadge?: boolean;
   onToggleInSprint: (taskId: string) => void;
   onEdit: (task: Task) => void;
   onSplit: (taskId: string) => void;
@@ -17,6 +19,7 @@ interface BacklogTaskRowProps {
 export function BacklogTaskRow({
   task,
   inSprint,
+  showHatBadge = false,
   onToggleInSprint,
   onEdit,
   onSplit,
@@ -42,6 +45,13 @@ export function BacklogTaskRow({
           </div>
 
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#5E5045]">
+            {showHatBadge && (
+              <HatBadge
+                hat={task.hat}
+                label={HAT_META[task.hat].label}
+                size="sm"
+              />
+            )}
             <HatBadge tier={task.tier} size="sm" showIcon={false} />
             {task.is_sample && <SampleBadge />}
             <span className="text-[#8C7D70]">

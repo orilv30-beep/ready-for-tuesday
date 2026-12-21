@@ -74,6 +74,11 @@ cp .env.example .env
    - `VITE_CALENDAR_AUTH_URL` (אופציונלי) — כתובת בסיס ללא `/` בסוף של פונקציית `calendar-auth` ב-Vercel לחיבור עמיד וחידוש טוקנים שקט מעבר לשעה (כשריק, האפליקציה פועלת ב-GIS token client כרגיל).
 3. האפליקציה מבקשת את ההרשאות `calendar.events` ו-`calendar.calendarlist.readonly`, קוראת אירועים מהיומנים שנבחרו באמצעות `syncToken` (כולל fallback לסנכרון מלא בקוד `410`), ויוצרת יומן משנה ייעודי בשם `"מוכן לשלישי – ספרינט"` עבור בלוקי העבודה המתוזמנים.
 
+### התראות Web Push לסיום טיימר הפוקוס (אופציונלי, כולל iPhone כשהמסך נעול)
+- בתיקייה `push-worker/` נמצא Cloudflare Worker חינמי (ללא ספריות חיצוניות) המתזמן ושולח התראת Web Push בסיום סשן פוקוס דרך Workers KV ו-Cron Trigger.
+- להגדרת השירות באפליקציה, הזן את כתובת ה-Worker (ללא `/` בסוף) במשתנה `VITE_PUSH_WORKER_URL` ב-`.env` (או ב-GitHub Actions Variables תחת `VITE_PUSH_WORKER_URL`).
+- כש-`VITE_PUSH_WORKER_URL` ריק, האפליקציה ממשיכה לפעול כרגיל עם ההתראות המקומיות והצליל. הוראות פריסה מלאות מופיעות בקובץ `push-worker/README.md`.
+
 ---
 
 ## PWA ותקן RTL

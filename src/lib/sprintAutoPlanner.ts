@@ -123,6 +123,7 @@ export interface GenerateSmartSprintPlanParams {
   hasActiveStudioProject: boolean;
   overrides?: SmartSprintPlanOverrides;
   now?: Date;
+  strictNow?: boolean;
 }
 
 interface MinuteInterval {
@@ -1120,6 +1121,7 @@ export function generateSmartSprintPlan(
     hasActiveStudioProject,
     overrides,
     now,
+    strictNow = false,
   } = params;
 
   const selectedIdSet = new Set(selectedTaskIds);
@@ -1153,12 +1155,29 @@ export function generateSmartSprintPlan(
     analyses[task.id] = analyzeTaskForSprint(task, weekStartDate, preliminaryHasHome);
   }
 
+  const strictNowTodayIso = strictNow && now ? getLocalDateIso(now) : null;
+  const strictNowMin =
+    strictNow && now ? now.getHours() * 60 + now.getMinutes() : null;
+  const strictRoundedNowMin =
+    strictNowMin !== null ? roundUpToStep(strictNowMin) : null;
+
   // Build Tue-Fri school blocks (with remaining capacity excluding non-selected schoolPlans)
   const schoolSlots: MutableSchoolSlot[] = [];
   for (const dayKey of MIDWEEK_DAY_ORDER) {
     const dateIso = getMidweekDayDateIso(weekStartDate, dayKey);
+    if (strictNowTodayIso && dateIso < strictNowTodayIso) {
+      continue;
+    }
     const blocks = getSchoolTaskBlocksForDate(dateIso, settings, externalEvents);
     for (const block of blocks) {
+      if (
+        strictNowTodayIso &&
+        strictNowMin !== null &&
+        dateIso === strictNowTodayIso &&
+        parseTimeToMinutes(block.start_time) < strictNowMin
+      ) {
+        continue;
+      }
       const planKey = getSchoolPlanKey(dateIso, block.id);
       const existingIds = schoolPlans[planKey] ?? [];
       const usedByNonSelected = existingIds.reduce((sum, id) => {
@@ -1187,13 +1206,28 @@ export function generateSmartSprintPlan(
   });
   const pocketSlots: MutablePocketSlot[] = [];
   for (const plan of midweekPlans) {
+    if (strictNowTodayIso && plan.date_iso < strictNowTodayIso) {
+      continue;
+    }
     for (const pocket of plan.free_pockets) {
+      let cursorStart = parseTimeToMinutes(pocket.start_time);
+      const end = parseTimeToMinutes(pocket.end_time);
+      if (
+        strictNowTodayIso &&
+        strictRoundedNowMin !== null &&
+        pocket.date_iso === strictNowTodayIso
+      ) {
+        cursorStart = Math.max(cursorStart, strictRoundedNowMin);
+        if (end <= cursorStart) {
+          continue;
+        }
+      }
       pocketSlots.push({
         dayKey: pocket.day_key,
         dayLabel: plan.day_label,
         dateIso: pocket.date_iso,
-        cursorStart: parseTimeToMinutes(pocket.start_time),
-        end: parseTimeToMinutes(pocket.end_time),
+        cursorStart,
+        end,
         placedCount: 0,
       });
     }
@@ -1205,7 +1239,18 @@ export function generateSmartSprintPlan(
   if (now) {
     const todayIso = getLocalDateIso(now);
     const roundedNowMin = roundUpToStep(now.getHours() * 60 + now.getMinutes());
-    if (todayIso === sundayIso) {
+    if (strictNow) {
+      if (todayIso > sundayIso) {
+        sunNowOverride = 24 * 60;
+      } else if (todayIso === sundayIso) {
+        sunNowOverride = roundedNowMin;
+      }
+      if (todayIso > mondayIso) {
+        monNowOverride = 24 * 60;
+      } else if (todayIso === mondayIso) {
+        monNowOverride = roundedNowMin;
+      }
+    } else if (todayIso === sundayIso) {
       sunNowOverride = roundedNowMin;
     } else if (todayIso === mondayIso) {
       sunNowOverride = 24 * 60;
@@ -1231,6 +1276,7 @@ export function generateSmartSprintPlan(
   });
 
   if (
+    !strictNow &&
     (sunNowOverride !== null || monNowOverride !== null) &&
     getTotalAvailableMinutes(sundayState) + getTotalAvailableMinutes(mondayState) < 30
   ) {

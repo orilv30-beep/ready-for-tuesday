@@ -21,6 +21,7 @@ import {
   shouldRenewToken,
   TOKEN_STORAGE_KEY,
   WEEK_SUMMARY_EVENTS_STORAGE_KEY,
+  WEEKLY_REMINDER_EVENTS_STORAGE_KEY,
 } from '../services/googleCalendarService';
 import type { Task, WeeklySprint } from '../types';
 
@@ -1943,6 +1944,235 @@ describe('GoogleCalendarService', () => {
       expect(postBody.description).toMatch(/^סטטוס: ✅ בוצע\n/);
       expect(postBody.start.dateTime).toBe(scheduledStart);
       expect(postBody.end.dateTime).toBe(scheduledEnd);
+    });
+
+    it('includes explicit popup 5-minute reminders on upsertSprintBlock and updateSprintBlockStatus', async () => {
+      const svc = await connectService();
+      const task = makeTask({ status: 'planned' });
+
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'block-rem-1' }));
+
+      await svc.upsertSprintBlock(task, 'sprint-cal-id');
+      const [, postInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+      const postBody = JSON.parse(postInit.body as string);
+      expect(postBody.reminders).toEqual({
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 5 }],
+      });
+
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValueOnce(
+        makeJsonResponse(200, { id: 'block-rem-1' }),
+      );
+      await svc.updateSprintBlockStatus(
+        makeTask({ status: 'done', google_event_id: 'block-rem-1' }),
+        'sprint-cal-id',
+      );
+      const [, patchInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const patchBody = JSON.parse(patchInit.body as string);
+      expect(patchBody.reminders).toEqual({
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 5 }],
+      });
+    });
+
+    it('upsertWeeklyReminders creates two recurring transparent reminder events on first run, updates via PATCH on second run without duplicates, falls back to search on 404, and removeWeeklyReminders deletes both', async () => {
+      const svc = await connectService();
+      // Sunday Dec 20, 2026 10:00 local time
+      const fixedNow = new Date(2026, 11, 20, 10, 0, 0);
+
+      // First run: calendarList -> search motzash (empty) -> POST -> search monday (empty) -> POST
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { items: [] }))
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'rem-motzash-1' }))
+        .mockResolvedValueOnce(makeJsonResponse(200, { items: [] }))
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'rem-monday-1' }));
+
+      const firstIds = await svc.upsertWeeklyReminders(
+        'sprint-cal-id',
+        fixedNow,
+      );
+      expect(firstIds).toEqual({
+        motzash_planning: 'rem-motzash-1',
+        monday_wrapup: 'rem-monday-1',
+      });
+
+      const motzashPostBody = JSON.parse(
+        (fetchMock.mock.calls[2]![1] as RequestInit).body as string,
+      );
+      expect(motzashPostBody.summary).toBe('תכנון שבועי – מוכן לשלישי');
+      expect(motzashPostBody.recurrence).toEqual([
+        'RRULE:FREQ=WEEKLY;BYDAY=SA',
+      ]);
+      expect(motzashPostBody.transparency).toBe('transparent');
+      expect(motzashPostBody.reminders).toEqual({
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 0 }],
+      });
+      expect(motzashPostBody.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'reminder',
+          rft_reminder: 'motzash_planning',
+        },
+      });
+      const motzashStart = new Date(motzashPostBody.start.dateTime);
+      const motzashEnd = new Date(motzashPostBody.end.dateTime);
+      expect(motzashStart.getDay()).toBe(6);
+      expect(motzashStart.getHours()).toBe(20);
+      expect(motzashStart.getMinutes()).toBe(0);
+      expect(motzashEnd.getTime() - motzashStart.getTime()).toBe(15 * 60_000);
+
+      const mondayPostBody = JSON.parse(
+        (fetchMock.mock.calls[4]![1] as RequestInit).body as string,
+      );
+      expect(mondayPostBody.summary).toBe('סיכום ספרינט – מוכן לשלישי');
+      expect(mondayPostBody.recurrence).toEqual([
+        'RRULE:FREQ=WEEKLY;BYDAY=MO',
+      ]);
+      expect(mondayPostBody.transparency).toBe('transparent');
+      expect(mondayPostBody.reminders).toEqual({
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 0 }],
+      });
+      expect(mondayPostBody.extendedProperties).toEqual({
+        private: {
+          rft_kind: 'reminder',
+          rft_reminder: 'monday_wrapup',
+        },
+      });
+      const mondayStart = new Date(mondayPostBody.start.dateTime);
+      expect(mondayStart.getDay()).toBe(1);
+      expect(mondayStart.getHours()).toBe(20);
+      expect(mondayStart.getMinutes()).toBe(0);
+
+      // Verify IDs persisted to dedicated localStorage key
+      expect(
+        JSON.parse(
+          window.localStorage.getItem(WEEKLY_REMINDER_EVENTS_STORAGE_KEY)!,
+        ),
+      ).toEqual({
+        motzash_planning: 'rem-motzash-1',
+        monday_wrapup: 'rem-monday-1',
+      });
+
+      // Second run: updates in-place via PATCH without POST
+      fetchMock.mockClear();
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'rem-motzash-1' }))
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'rem-monday-1' }));
+
+      const secondIds = await svc.upsertWeeklyReminders(
+        'sprint-cal-id',
+        fixedNow,
+      );
+      expect(secondIds).toEqual({
+        motzash_planning: 'rem-motzash-1',
+        monday_wrapup: 'rem-monday-1',
+      });
+      const secondMethods = fetchMock.mock.calls.map(
+        (c) => (c[1] as RequestInit | undefined)?.method ?? 'GET',
+      );
+      expect(secondMethods).toEqual(['GET', 'PATCH', 'PATCH']);
+
+      // Fallback on 404: PATCH 404 -> search by extendedProperties -> PATCH found event
+      fetchMock.mockClear();
+      fetchMock
+        .mockResolvedValueOnce(calendarListResponse())
+        // motzash: cached PATCH 404 -> search finds remote event -> PATCH it
+        .mockResolvedValueOnce(
+          makeJsonResponse(404, { error: { message: 'Not Found' } }),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, {
+            items: [{ id: 'rem-motzash-remote', status: 'confirmed' }],
+          }),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse(200, { id: 'rem-motzash-remote' }),
+        )
+        // monday: cached PATCH succeeds
+        .mockResolvedValueOnce(makeJsonResponse(200, { id: 'rem-monday-1' }));
+
+      const recoveredIds = await svc.upsertWeeklyReminders(
+        'sprint-cal-id',
+        fixedNow,
+      );
+      expect(recoveredIds).toEqual({
+        motzash_planning: 'rem-motzash-remote',
+        monday_wrapup: 'rem-monday-1',
+      });
+      const searchUrl = new URL(fetchMock.mock.calls[2]![0] as string);
+      expect(searchUrl.searchParams.getAll('privateExtendedProperty')).toEqual([
+        'rft_kind=reminder',
+        'rft_reminder=motzash_planning',
+      ]);
+
+      // Remove deletes both events (ignoring 404/410) and clears storage
+      fetchMock.mockClear();
+      fetchMock
+        .mockResolvedValueOnce(makeJsonResponse(204, {}))
+        .mockResolvedValueOnce(
+          makeJsonResponse(410, { error: { message: 'Gone' } }),
+        );
+
+      await expect(
+        svc.removeWeeklyReminders('sprint-cal-id'),
+      ).resolves.toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((fetchMock.mock.calls[0]![1] as RequestInit).method).toBe(
+        'DELETE',
+      );
+      expect(fetchMock.mock.calls[0]![0]).toContain('/events/rem-motzash-remote');
+      expect((fetchMock.mock.calls[1]![1] as RequestInit).method).toBe(
+        'DELETE',
+      );
+      expect(fetchMock.mock.calls[1]![0]).toContain('/events/rem-monday-1');
+      expect(
+        window.localStorage.getItem(WEEKLY_REMINDER_EVENTS_STORAGE_KEY),
+      ).toBeNull();
+    });
+
+    it('skips rft_kind=reminder events when reading external events from Google Calendar', async () => {
+      const svc = await connectService();
+
+      fetchMock.mockResolvedValueOnce(
+        makeJsonResponse(200, {
+          items: [
+            {
+              id: 'ext-meeting-1',
+              status: 'confirmed',
+              summary: 'ישיבת צוות',
+              start: { dateTime: '2026-12-20T10:00:00Z' },
+              end: { dateTime: '2026-12-20T11:00:00Z' },
+            },
+            {
+              id: 'rft-reminder-1',
+              status: 'confirmed',
+              summary: 'תכנון שבועי – מוכן לשלישי',
+              start: { dateTime: '2026-12-19T18:00:00Z' },
+              end: { dateTime: '2026-12-19T18:15:00Z' },
+              extendedProperties: {
+                private: {
+                  rft_kind: 'reminder',
+                  rft_reminder: 'motzash_planning',
+                },
+              },
+            },
+          ],
+        }),
+      );
+
+      const events = await svc.fetchEvents(
+        '2026-12-19T00:00:00Z',
+        '2026-12-26T23:59:59Z',
+        ['primary'],
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0]?.title).toBe('ישיבת צוות');
     });
   });
 });

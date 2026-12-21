@@ -314,6 +314,9 @@ function validateNotificationSettingsObject(
       HHMM_TIME_REGEX.test(raw.focus_start_time.trim())
         ? raw.focus_start_time.trim()
         : DEFAULT_NOTIFICATION_SETTINGS.focus_start_time,
+    ...(isBoolean(raw.calendar_weekly_reminders)
+      ? { calendar_weekly_reminders: raw.calendar_weekly_reminders }
+      : {}),
   };
 }
 

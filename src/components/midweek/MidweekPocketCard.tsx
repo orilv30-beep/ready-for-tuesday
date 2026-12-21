@@ -7,6 +7,7 @@ import type {
 } from '../../types';
 import { addMinutesToIso } from '../../lib/dateUtils';
 import { Button } from '../ui/Button';
+import { CalendarSyncBadge } from '../ui/CalendarSyncBadge';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
 import { SampleBadge } from '../ui/SampleBadge';
@@ -105,22 +106,29 @@ export function MidweekPocketCard({
                   <p className="text-sm font-bold text-[#2E241C] leading-snug break-words">
                     {task.title}
                   </p>
-                  <p className="text-xs text-[#8C7D70]">
-                    <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">
-                      {recommended_minutes}
-                    </span>{' '}
-                    דק&apos; בחלון
-                    {is_partial_chunk && (
-                      <span>
-                        {' '}
-                        (מתוך{' '}
-                        <span dir="ltr" className="tabular-nums">
-                          {task.estimated_minutes}
-                        </span>{' '}
-                        דק&apos;)
-                      </span>
-                    )}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8C7D70]">
+                    <span>
+                      <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">
+                        {recommended_minutes}
+                      </span>{' '}
+                      דק&apos; בחלון
+                      {is_partial_chunk && (
+                        <span>
+                          {' '}
+                          (מתוך{' '}
+                          <span dir="ltr" className="tabular-nums">
+                            {task.estimated_minutes}
+                          </span>{' '}
+                          דק&apos;)
+                        </span>
+                      )}
+                    </span>
+                    <CalendarSyncBadge
+                      scheduledStart={task.scheduled_start}
+                      scheduledEnd={task.scheduled_end}
+                      googleEventId={task.google_event_id}
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">

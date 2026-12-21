@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import type { HatType, Task, TaskTier } from '../../types';
+import {
+  filterBacklogTasks,
+  filterBacklogTemplates,
+  isBacklogCrossHatSearch,
+} from '../../lib/backlogFilter';
 import { HAT_META, TIER_META } from '../../lib/constants';
 import { useSprint } from '../../store/SprintContext';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
@@ -36,29 +41,29 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
     return counts;
   }, [openTasks]);
 
-  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const searchingAllHats = isBacklogCrossHatSearch(searchQuery);
 
-  const filteredTasks = useMemo(() => {
-    if (selectedFilter === 'recurring') return [];
-    return openTasks.filter((task) => {
-      if (task.hat !== selectedHat) return false;
-      if (selectedFilter === 'must_this_week' && task.tier !== 'must_this_week') return false;
-      if (selectedFilter === 'buffer_next_week' && task.tier !== 'buffer_next_week') return false;
-      if (!normalizedSearch) return true;
-      return (
-        task.title.toLowerCase().includes(normalizedSearch) ||
-        task.done_definition.toLowerCase().includes(normalizedSearch) ||
-        task.first_micro_step.toLowerCase().includes(normalizedSearch)
-      );
-    });
-  }, [openTasks, selectedHat, selectedFilter, normalizedSearch]);
+  const filteredTasks = useMemo(
+    () =>
+      filterBacklogTasks({
+        tasks: openTasks,
+        selectedHat,
+        selectedFilter,
+        searchQuery,
+      }),
+    [openTasks, selectedHat, selectedFilter, searchQuery],
+  );
 
-  const filteredTemplates = useMemo(() => {
-    if (selectedFilter !== 'all' && selectedFilter !== 'recurring') return [];
-    return templates.filter(
-      (tpl) => tpl.hat === selectedHat && (!normalizedSearch || tpl.title.toLowerCase().includes(normalizedSearch))
-    );
-  }, [templates, selectedHat, selectedFilter, normalizedSearch]);
+  const filteredTemplates = useMemo(
+    () =>
+      filterBacklogTemplates({
+        templates,
+        selectedHat,
+        selectedFilter,
+        searchQuery,
+      }),
+    [templates, selectedHat, selectedFilter, searchQuery],
+  );
 
   if (asyncState.status === 'loading') {
     return <LoadingSkeleton variant="backlog" />;
@@ -119,6 +124,11 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
         />
       ) : (
         <div className="space-y-4">
+          {searchingAllHats && (
+            <p className="text-xs font-medium text-[#6B4423] text-start px-1">
+              תוצאות מכל הכובעים
+            </p>
+          )}
           {groupedTasks.map((group) => (
             <div key={group.tier} className="space-y-2">
               <h3 className="text-xs font-bold text-[#5E5045] text-start px-1">{TIER_META[group.tier].label}</h3>
@@ -128,6 +138,7 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
                     key={task.id}
                     task={task}
                     inSprint={Boolean(activeSprint ? task.sprint_id === activeSprint.id : task.sprint_id)}
+                    showHatBadge={searchingAllHats}
                     onToggleInSprint={(id) => void toggleTaskInSprint(id)}
                     onEdit={(t) => { setEditingTask(t); setModalOpen(true); }}
                     onSplit={(id) => void splitStuckTask(id)}
@@ -143,6 +154,7 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
               templates={filteredTemplates}
               selectedHat={selectedHat}
               hasActiveSprint={Boolean(activeSprint)}
+              showFullHatLabel={searchingAllHats}
               onCreateTemplate={async (input) => { await createTemplate(input); }}
               onUpdateTemplate={async (id, patch) => { await updateTemplate(id, patch); }}
               onDeleteTemplate={async (id) => { await deleteTemplate(id); }}
@@ -153,8 +165,20 @@ export function BacklogView({ onOpenNewTask }: { onOpenNewTask?: () => void }) {
       )}
 
       <div className="rounded-xl border border-[#E2D6C5] bg-[#F4EFE6] px-4 py-2.5 text-center text-xs text-[#5E5045]">
-        סך הכל <span dir="ltr" className="tabular-nums font-bold text-[#2E241C]">{countsByHat[selectedHat]}</span> משימות בכובע {HAT_META[selectedHat].shortLabel} •{' '}
-        <span dir="ltr" className="tabular-nums font-bold text-[#6B4423]">{hatInSprintCount}</span> כבר בספרינט הנוכחי
+        {searchingAllHats ? (
+          <>
+            נמצאו{' '}
+            <span dir="ltr" className="tabular-nums font-bold text-[#2E241C]">
+              {filteredTasks.length + filteredTemplates.length}
+            </span>{' '}
+            תוצאות מכל הכובעים
+          </>
+        ) : (
+          <>
+            סך הכל <span dir="ltr" className="tabular-nums font-bold text-[#2E241C]">{countsByHat[selectedHat]}</span> משימות בכובע {HAT_META[selectedHat].shortLabel} •{' '}
+            <span dir="ltr" className="tabular-nums font-bold text-[#6B4423]">{hatInSprintCount}</span> כבר בספרינט הנוכחי
+          </>
+        )}
       </div>
 
       <TaskFormModal

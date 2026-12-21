@@ -11,6 +11,7 @@ interface RecurringTemplatesSectionProps {
   templates: RecurringTemplate[];
   selectedHat: HatType;
   hasActiveSprint: boolean;
+  showFullHatLabel?: boolean;
   onCreateTemplate: (input: {
     title: string;
     hat: HatType;
@@ -29,6 +30,7 @@ export function RecurringTemplatesSection({
   templates,
   selectedHat,
   hasActiveSprint,
+  showFullHatLabel = false,
   onCreateTemplate,
   onUpdateTemplate,
   onDeleteTemplate,
@@ -153,7 +155,12 @@ export function RecurringTemplatesSection({
                   )}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <HatBadge hat={tpl.hat} size="sm" showIcon={false} />
+                  <HatBadge
+                    hat={tpl.hat}
+                    label={showFullHatLabel ? HAT_META[tpl.hat].label : undefined}
+                    size="sm"
+                    showIcon={showFullHatLabel}
+                  />
                   {tpl.is_sample && <SampleBadge />}
                   <span className="text-xs text-[#8C7D70]">
                     <span dir="ltr" className="tabular-nums font-semibold text-[#5E5045]">

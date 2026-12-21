@@ -16,9 +16,14 @@ import {
 } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useNightGuardStatus } from '../../hooks/useNightGuardStatus';
+import { useUndoToast } from '../../hooks/useUndoToast';
 import { formatCachedEventsFromTimeHebrew, isMidweekDay } from '../../lib/dateUtils';
 import { getUpNextMorningTasks } from '../../lib/gatekeeperEngine';
 import { getWeekNightSummary } from '../../lib/nightGuardEngine';
+import {
+  buildReplanFromNow,
+  type ReplanFromNowResult,
+} from '../../lib/replanFromNow';
 import {
   getNowSchoolSuggestion,
   getSchoolTaskBlocksForDate,
@@ -26,6 +31,7 @@ import {
 } from '../../lib/schoolTimeEngine';
 import { getVisibleBankItems } from '../../lib/taskBankEngine';
 import { getLocalDateIso, getMsUntilNextMinute } from '../../lib/timelineUtils';
+import { buildTodayMidweekViewModel } from '../../lib/todayMidweekView';
 import { useSprint } from '../../store/SprintContext';
 import type {
   NavigationTarget,
@@ -36,6 +42,7 @@ import type {
 import { CalendarView } from '../calendar/CalendarView';
 import { ClearSampleDataModal } from '../modals/ClearSampleDataModal';
 import { ObligationOverrideModal } from '../modals/ObligationOverrideModal';
+import { ReplanFromNowModal } from '../modals/ReplanFromNowModal';
 import { TaskFormModal } from '../modals/TaskFormModal';
 import { NightGuardCard } from '../night/NightGuardCard';
 import { NowSchoolHeroCard } from '../school/NowSchoolHeroCard';
@@ -44,21 +51,25 @@ import { TodaySchoolTimeCard } from '../school/TodaySchoolTimeCard';
 import { TaskBankModal } from '../taskbank/TaskBankModal';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
+import { CalendarSyncNotice } from '../ui/CalendarSyncNotice';
 import { Card } from '../ui/Card';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { SampleBadge } from '../ui/SampleBadge';
 import { SprintShoeIcon } from '../ui/SprintShoeIcon';
+import { UndoToast } from '../ui/UndoToast';
 import { ActiveTaskHeroCard } from './ActiveTaskHeroCard';
 import { AddToSprintModal } from './AddToSprintModal';
 import { BufferSection } from './BufferSection';
+import { CompletedSprintSection } from './CompletedSprintSection';
 import { ErrandsChecklist } from './ErrandsChecklist';
 import { ObligationGateSection } from './ObligationGateSection';
 import { ParkingLotBar } from './ParkingLotBar';
+import { TodayMidweekSection } from './TodayMidweekSection';
 import { UpNextList } from './UpNextList';
 
 export interface TodayViewProps {
   onNavigateTab: (tab: NavigationTarget) => void;
-  onStartFocus: (taskId: string) => void;
+  onStartFocus: (taskId: string, plannedMinutes?: number) => void;
   onOpenWrapUp: () => void;
   onOpenCalendarSettings?: () => void;
   onOpenNightGuard?: () => void;
@@ -106,6 +117,7 @@ export function TodayView({
     createTask,
     toggleTaskDone,
     setActiveAnchorTask,
+    applySmartSprintPlan,
     addParkingLotItem,
     toggleParkingLotProcessed,
     deleteParkingLotItem,
@@ -121,13 +133,23 @@ export function TodayView({
 
   const nightGuard = useNightGuardStatus();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const {
+    toast,
+    showUndoDone,
+    showMessage,
+    dismiss: dismissToast,
+    triggerUndo,
+  } = useUndoToast();
   const [overrideModalOpen, setOverrideModalOpen] = useState(false);
   const [addTaskModalOpen, setAddTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [addToSprintModalOpen, setAddToSprintModalOpen] = useState(false);
   const [taskBankOpen, setTaskBankOpen] = useState(false);
   const [clearSampleModalOpen, setClearSampleModalOpen] = useState(false);
   const [reconnectingCalendar, setReconnectingCalendar] = useState(false);
   const [plannerBlock, setPlannerBlock] = useState<SchoolTaskBlock | null>(null);
+  const [replanPreview, setReplanPreview] = useState<ReplanFromNowResult | null>(null);
+  const [applyingReplan, setApplyingReplan] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -171,6 +193,17 @@ export function TodayView({
   const todaySchoolBlocks = useMemo(
     () => getSchoolTaskBlocksForDate(todayLocalDateIso, settings, externalEvents),
     [todayLocalDateIso, settings, externalEvents],
+  );
+  const todayMidweekModel = useMemo(
+    () =>
+      buildTodayMidweekViewModel({
+        now,
+        settings,
+        tasks,
+        externalEvents,
+        schoolPlans,
+      }),
+    [now, settings, tasks, externalEvents, schoolPlans],
   );
   const visibleSchoolBankItems = useMemo(
     () => getVisibleBankItems(taskBank, { category: 'school' }),
@@ -216,6 +249,51 @@ export function TodayView({
     }
     await addToSchoolPlan(current.planKey, taskId);
     onStartFocus(taskId);
+  };
+
+  const handleToggleTaskDoneWithUndo = (taskId: string) => {
+    const target = tasks.find((t) => t.id === taskId);
+    const willMarkDone = Boolean(target && target.status !== 'done');
+    void toggleTaskDone(taskId);
+    if (willMarkDone) {
+      showUndoDone(taskId);
+    }
+  };
+
+  const handleOpenReplanFromNow = () => {
+    const result = buildReplanFromNow({
+      snapshot: {
+        settings,
+        activeSprint,
+        tasks,
+        externalEvents,
+        activeFocusSession,
+        schoolPlans,
+      },
+      now: new Date(),
+    });
+    if (result.movedCount === 0) {
+      showMessage(`אין משימות פתוחות לסידור מחדש מהשעה ${result.nowTimeLabel}`);
+      return;
+    }
+    setReplanPreview(result);
+  };
+
+  const handleConfirmReplan = async () => {
+    if (!replanPreview) return;
+    setApplyingReplan(true);
+    try {
+      await applySmartSprintPlan(replanPreview.payload);
+      const moved = replanPreview.movedCount;
+      setReplanPreview(null);
+      showMessage(
+        moved === 1
+          ? 'משימה אחת סודרה מחדש בהצלחה'
+          : `${moved} משימות סודרו מחדש בהצלחה`,
+      );
+    } finally {
+      setApplyingReplan(false);
+    }
   };
 
   const handlePromoteParkingItem = async (item: ParkingLotItem) => {
@@ -359,91 +437,134 @@ export function TodayView({
       <div className="space-y-4">
         {calendarReconnectBanner}
         {cloudSyncBanner}
+        <CalendarSyncNotice onOpenCalendarSettings={onOpenCalendarSettings} />
         {actionError && (
           <ErrorBanner message={actionError} onDismiss={clearActionError} />
         )}
 
-        {nowSchoolSuggestion ? (
-          <NowSchoolHeroCard
-            nowSuggestion={nowSchoolSuggestion}
-            onStartTask={onStartFocus}
-            onAcceptAndStart={handleAcceptAndStartSchoolSuggestion}
-            onOpenPlanner={setPlannerBlock}
-          />
+        {midweek ? (
+          <>
+            {nowSchoolSuggestion && (
+              <NowSchoolHeroCard
+                nowSuggestion={nowSchoolSuggestion}
+                onStartTask={onStartFocus}
+                onAcceptAndStart={handleAcceptAndStartSchoolSuggestion}
+                onOpenPlanner={setPlannerBlock}
+              />
+            )}
+
+            <TodayMidweekSection
+              viewModel={todayMidweekModel}
+              onStartFocus={onStartFocus}
+              onToggleDone={handleToggleTaskDoneWithUndo}
+              onEditTask={setEditingTask}
+              onOpenSchoolPlanner={setPlannerBlock}
+              onNavigateMidweek={() => onNavigateTab('midweek')}
+              onOpenReplan={handleOpenReplanFromNow}
+              canReplan={openBacklogCount > 0}
+            />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddTaskModalOpen(true)}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>הוסף משימה</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigateTab('motzash')}
+              >
+                <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                <span>תכנון מוצ&quot;ש</span>
+              </Button>
+              {!hasSampleData && tasks.length === 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void loadExampleSprint()}
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <span>טען דוגמה</span>
+                </Button>
+              )}
+            </div>
+          </>
         ) : (
-          <section aria-label="מה עושים עכשיו" className="text-start">
-            <Card variant="wood" padding="md" className="space-y-3.5">
-              <div className="flex items-start gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF9]/90 border border-[#CEB08A] text-[#6B4423]">
-                  <SprintShoeIcon className="h-6 w-6" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#6B4423]">מה עושים עכשיו?</p>
-                  <h2 className="mt-0.5 text-base sm:text-lg font-bold text-[#2E241C] leading-snug">
-                    {midweek
-                      ? 'אין ספרינט פעיל כרגע — אפשר לתכנן חלונות יום או להכין את מוצ״ש'
-                      : 'עדיין לא נבנה ספרינט לשבוע הזה'}
-                  </h2>
-                  <p className="mt-1 text-xs sm:text-sm text-[#5E5045] leading-relaxed">
-                    {openBacklogCount > 0
-                      ? `יש לך ${openBacklogCount} משימות פתוחות. פתח את תכנון מוצ״ש כדי לבחור משימות ולהתחיל.`
-                      : 'התחל בתכנון מוצ״ש או הוסף משימה ראשונה עכשיו.'}
-                  </p>
-                </div>
-              </div>
+          <>
+            {nowSchoolSuggestion ? (
+              <NowSchoolHeroCard
+                nowSuggestion={nowSchoolSuggestion}
+                onStartTask={onStartFocus}
+                onAcceptAndStart={handleAcceptAndStartSchoolSuggestion}
+                onOpenPlanner={setPlannerBlock}
+              />
+            ) : (
+              <section aria-label="מה עושים עכשיו" className="text-start">
+                <Card variant="wood" padding="md" className="space-y-3.5">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF9]/90 border border-[#CEB08A] text-[#6B4423]">
+                      <SprintShoeIcon className="h-6 w-6" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#6B4423]">מה עושים עכשיו?</p>
+                      <h2 className="mt-0.5 text-base sm:text-lg font-bold text-[#2E241C] leading-snug">
+                        עדיין לא נבנה ספרינט לשבוע הזה
+                      </h2>
+                      <p className="mt-1 text-xs sm:text-sm text-[#5E5045] leading-relaxed">
+                        {openBacklogCount > 0
+                          ? `יש לך ${openBacklogCount} משימות פתוחות. פתח את תכנון מוצ״ש כדי לבחור משימות ולהתחיל.`
+                          : 'התחל בתכנון מוצ״ש או הוסף משימה ראשונה עכשיו.'}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="primary"
-                  size="md"
-                  onClick={() => onNavigateTab('motzash')}
-                >
-                  <ClipboardList className="h-4 w-4" aria-hidden="true" />
-                  <span>תכנון מוצ&quot;ש</span>
-                </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={() => onNavigateTab('motzash')}
+                    >
+                      <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                      <span>תכנון מוצ&quot;ש</span>
+                    </Button>
 
-                <Button
-                  variant="outline"
-                  size="md"
-                  onClick={() => setAddTaskModalOpen(true)}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>הוסף משימה</span>
-                </Button>
+                    <Button
+                      variant="outline"
+                      size="md"
+                      onClick={() => setAddTaskModalOpen(true)}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>הוסף משימה</span>
+                    </Button>
 
-                {midweek && (
-                  <Button
-                    variant="outline"
-                    size="md"
-                    onClick={() => onNavigateTab('midweek')}
-                  >
-                    <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                    <span>חלונות העבודה</span>
-                  </Button>
-                )}
+                    {!hasSampleData && tasks.length === 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void loadExampleSprint()}
+                      >
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                        <span>טען דוגמה</span>
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              </section>
+            )}
 
-                {!hasSampleData && tasks.length === 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void loadExampleSprint()}
-                  >
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    <span>טען דוגמה</span>
-                  </Button>
-                )}
-              </div>
-            </Card>
-          </section>
-        )}
-
-        {todaySchoolBlocks.length > 0 && (
-          <TodaySchoolTimeCard
-            blocks={todaySchoolBlocks}
-            schoolPlans={schoolPlans}
-            tasks={tasks}
-            onOpenPlanner={setPlannerBlock}
-          />
+            {todaySchoolBlocks.length > 0 && (
+              <TodaySchoolTimeCard
+                blocks={todaySchoolBlocks}
+                schoolPlans={schoolPlans}
+                tasks={tasks}
+                onOpenPlanner={setPlannerBlock}
+              />
+            )}
+          </>
         )}
 
         {sampleDataBanner}
@@ -511,6 +632,21 @@ export function TodayView({
           addToSprintByDefault={false}
         />
 
+        <TaskFormModal
+          isOpen={Boolean(editingTask)}
+          onClose={() => setEditingTask(null)}
+          initialTask={editingTask}
+        />
+
+        <ReplanFromNowModal
+          isOpen={Boolean(replanPreview)}
+          replanResult={replanPreview}
+          tasks={tasks}
+          applying={applyingReplan}
+          onConfirm={() => void handleConfirmReplan()}
+          onClose={() => setReplanPreview(null)}
+        />
+
         <ClearSampleDataModal
           isOpen={clearSampleModalOpen}
           onClose={() => setClearSampleModalOpen(false)}
@@ -522,11 +658,22 @@ export function TodayView({
           onClose={() => setPlannerBlock(null)}
           onStartFocus={onStartFocus}
         />
+
+        <UndoToast
+          toast={toast}
+          onUndo={
+            toast?.taskId
+              ? () => triggerUndo(tasks, toggleTaskDone)
+              : undefined
+          }
+          onDismiss={dismissToast}
+        />
       </div>
     );
   }
 
   const sprintTasks = tasks.filter((t) => t.sprint_id === activeSprint.id);
+  const completedSprintTasks = sprintTasks.filter((t) => t.status === 'done');
   const upNextTasks = getUpNextMorningTasks(
     tasks,
     activeSprint,
@@ -582,23 +729,53 @@ export function TodayView({
         </div>
       </div>
 
-      <Button
-        variant="primary"
-        size="sm"
-        onClick={() => setAddToSprintModalOpen(true)}
-        className="shrink-0"
-      >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        <span>הוסף לספרינט</span>
-      </Button>
+      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleOpenReplanFromNow}
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>סדר מחדש מהשעה הזו</span>
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => setAddToSprintModalOpen(true)}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>הוסף לספרינט</span>
+        </Button>
+      </div>
     </div>
   );
 
   const mainContent = (
     <div className="space-y-4">
+      {midweek && (
+        <>
+          {nowSchoolSuggestion && (
+            <NowSchoolHeroCard
+              nowSuggestion={nowSchoolSuggestion}
+              onStartTask={onStartFocus}
+              onAcceptAndStart={handleAcceptAndStartSchoolSuggestion}
+              onOpenPlanner={setPlannerBlock}
+            />
+          )}
+          <TodayMidweekSection
+            viewModel={todayMidweekModel}
+            onStartFocus={onStartFocus}
+            onToggleDone={handleToggleTaskDoneWithUndo}
+            onEditTask={setEditingTask}
+            onOpenSchoolPlanner={setPlannerBlock}
+            onNavigateMidweek={() => onNavigateTab('midweek')}
+          />
+        </>
+      )}
+
       {compactProgressStrip}
 
-      {nowSchoolSuggestion ? (
+      {!midweek && nowSchoolSuggestion ? (
         <NowSchoolHeroCard
           nowSuggestion={nowSchoolSuggestion}
           onStartTask={onStartFocus}
@@ -610,7 +787,8 @@ export function TodayView({
           task={activeTask}
           morningPeakStart={settings.morning_peak_start}
           onStartFocus={onStartFocus}
-          onToggleDone={(id) => void toggleTaskDone(id)}
+          onToggleDone={handleToggleTaskDoneWithUndo}
+          onEditTask={setEditingTask}
         />
       ) : allSprintTasksDone ? (
         <Card variant="muted" padding="md" className="border-[#C5D4BC] bg-[#F2F6EE] text-start">
@@ -670,7 +848,7 @@ export function TodayView({
 
       {sampleDataBanner}
 
-      {todaySchoolBlocks.length > 0 && (
+      {!midweek && todaySchoolBlocks.length > 0 && (
         <TodaySchoolTimeCard
           blocks={todaySchoolBlocks}
           schoolPlans={schoolPlans}
@@ -705,7 +883,8 @@ export function TodayView({
         hasActiveStudioProject={activeSprint.has_active_studio_project}
         onSetActive={(id) => void setActiveAnchorTask(id)}
         onStartFocus={onStartFocus}
-        onToggleDone={(id) => void toggleTaskDone(id)}
+        onToggleDone={handleToggleTaskDoneWithUndo}
+        onEditTask={setEditingTask}
       />
 
       {showMidweekBanner && (
@@ -750,8 +929,9 @@ export function TodayView({
           <BufferSection
             tasks={bufferTasks}
             mustCompleted={progress.obligation_gate_unlocked}
-            onToggleDone={(id) => void toggleTaskDone(id)}
+            onToggleDone={handleToggleTaskDoneWithUndo}
             onStartFocus={onStartFocus}
+            onEditTask={setEditingTask}
           />
         </CollapsibleSection>
       )}
@@ -778,8 +958,9 @@ export function TodayView({
             overrideActive={obligationOverrideActive}
             onRequestOverride={() => setOverrideModalOpen(true)}
             onRevokeOverride={revokeObligationOverride}
-            onToggleDone={(id) => void toggleTaskDone(id)}
+            onToggleDone={handleToggleTaskDoneWithUndo}
             onStartFocus={onStartFocus}
+            onEditTask={setEditingTask}
           />
         </CollapsibleSection>
       )}
@@ -806,12 +987,19 @@ export function TodayView({
           errands={errands}
           parkingLotItems={parkingLot}
           dailyCapMinutes={settings.daily_home_errands_cap_minutes}
-          onToggleTaskDone={(id) => void toggleTaskDone(id)}
+          onToggleTaskDone={handleToggleTaskDoneWithUndo}
+          onEditTask={setEditingTask}
           onToggleParkingProcessed={(id) => void toggleParkingLotProcessed(id)}
           onDeleteParkingItem={(id) => void deleteParkingLotItem(id)}
           onPromoteParkingItem={(item) => void handlePromoteParkingItem(item)}
         />
       </CollapsibleSection>
+
+      <CompletedSprintSection
+        tasks={completedSprintTasks}
+        onUndoComplete={(id) => void toggleTaskDone(id)}
+        onEditTask={setEditingTask}
+      />
 
       {showNightGuardCard && (
         <NightGuardCard
@@ -831,6 +1019,7 @@ export function TodayView({
     <div className="space-y-4">
       {calendarReconnectBanner}
       {cloudSyncBanner}
+      <CalendarSyncNotice onOpenCalendarSettings={onOpenCalendarSettings} />
       {actionError && (
         <ErrorBanner message={actionError} onDismiss={clearActionError} />
       )}
@@ -878,6 +1067,21 @@ export function TodayView({
         addToSprintByDefault
       />
 
+      <TaskFormModal
+        isOpen={Boolean(editingTask)}
+        onClose={() => setEditingTask(null)}
+        initialTask={editingTask}
+      />
+
+      <ReplanFromNowModal
+        isOpen={Boolean(replanPreview)}
+        replanResult={replanPreview}
+        tasks={tasks}
+        applying={applyingReplan}
+        onConfirm={() => void handleConfirmReplan()}
+        onClose={() => setReplanPreview(null)}
+      />
+
       <ClearSampleDataModal
         isOpen={clearSampleModalOpen}
         onClose={() => setClearSampleModalOpen(false)}
@@ -888,6 +1092,16 @@ export function TodayView({
         block={plannerBlock}
         onClose={() => setPlannerBlock(null)}
         onStartFocus={onStartFocus}
+      />
+
+      <UndoToast
+        toast={toast}
+        onUndo={
+          toast?.taskId
+            ? () => triggerUndo(tasks, toggleTaskDone)
+            : undefined
+        }
+        onDismiss={dismissToast}
       />
     </div>
   );

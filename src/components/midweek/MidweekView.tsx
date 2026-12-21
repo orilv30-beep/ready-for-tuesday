@@ -15,6 +15,7 @@ import type {
   SchoolTaskBlock,
   WeeklySchedule,
 } from '../../types';
+import { useUndoToast } from '../../hooks/useUndoToast';
 import {
   cloneWeeklySchedule,
   DEFAULT_SETTINGS,
@@ -35,16 +36,23 @@ import {
   recommendTasksForPocket,
 } from '../../lib/midweekEngine';
 import {
+  buildReplanFromNow,
+  type ReplanFromNowResult,
+} from '../../lib/replanFromNow';
+import {
   getMidweekDefaultPickupLabel,
   validateWeeklySchedule,
 } from '../../lib/scheduleEngine';
 import { getSchoolTaskBlocksForDate } from '../../lib/schoolTimeEngine';
 import { useSprint } from '../../store/SprintContext';
+import { ReplanFromNowModal } from '../modals/ReplanFromNowModal';
 import { SchoolTimePlanner } from '../school/SchoolTimePlanner';
 import { WeeklyScheduleEditor } from '../settings/WeeklyScheduleEditor';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Button } from '../ui/Button';
+import { CalendarSyncNotice } from '../ui/CalendarSyncNotice';
 import { Card } from '../ui/Card';
+import { UndoToast } from '../ui/UndoToast';
 import { TaskBankModal } from '../taskbank/TaskBankModal';
 import { MidweekDayScheduleCard } from './MidweekDayScheduleCard';
 import { MidweekPocketCard } from './MidweekPocketCard';
@@ -65,6 +73,7 @@ export function MidweekView({
     settings,
     activeSprint,
     tasks,
+    activeFocusSession,
     externalEvents,
     schoolPlans,
     calendarSync,
@@ -78,6 +87,7 @@ export function MidweekView({
     reconnectGoogleCalendar,
     scheduleTaskBlock,
     unscheduleTaskBlock,
+    applySmartSprintPlan,
     toggleTaskDone,
     addManualExternalEvent,
     deleteManualExternalEvent,
@@ -90,6 +100,9 @@ export function MidweekView({
   const [hoursOpen, setHoursOpen] = useState(false);
   const [taskBankOpen, setTaskBankOpen] = useState(false);
   const [plannerBlock, setPlannerBlock] = useState<SchoolTaskBlock | null>(null);
+  const [replanPreview, setReplanPreview] = useState<ReplanFromNowResult | null>(null);
+  const [applyingReplan, setApplyingReplan] = useState(false);
+  const { toast, showMessage, dismiss: dismissToast } = useUndoToast();
 
   const minPocketDefault =
     settings.midweek_min_pocket_minutes ??
@@ -234,6 +247,42 @@ export function MidweekView({
     }
   };
 
+  const handleOpenReplanFromNow = () => {
+    const result = buildReplanFromNow({
+      snapshot: {
+        settings,
+        activeSprint,
+        tasks,
+        externalEvents,
+        activeFocusSession,
+        schoolPlans,
+      },
+      now: new Date(),
+    });
+    if (result.movedCount === 0) {
+      showMessage(`אין משימות פתוחות לסידור מחדש מהשעה ${result.nowTimeLabel}`);
+      return;
+    }
+    setReplanPreview(result);
+  };
+
+  const handleConfirmReplan = async () => {
+    if (!replanPreview) return;
+    setApplyingReplan(true);
+    try {
+      await applySmartSprintPlan(replanPreview.payload);
+      const moved = replanPreview.movedCount;
+      setReplanPreview(null);
+      showMessage(
+        moved === 1
+          ? 'משימה אחת סודרה מחדש בהצלחה'
+          : `${moved} משימות סודרו מחדש בהצלחה`,
+      );
+    } finally {
+      setApplyingReplan(false);
+    }
+  };
+
   const eveningProtectionLabel =
     activeDayPlan?.window_end ?? getMidweekDefaultPickupLabel(settings);
 
@@ -246,6 +295,8 @@ export function MidweekView({
           onRetry={() => void reload()}
         />
       )}
+
+      <CalendarSyncNotice onOpenCalendarSettings={onOpenCalendarSettings} />
 
       <Card
         variant="accent"
@@ -271,6 +322,15 @@ export function MidweekView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenReplanFromNow}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>סדר מחדש מהשעה הזו</span>
+            </Button>
+
             <Button
               variant={calendarSync.status === 'needs_reconnect' ? 'primary' : 'outline'}
               size="sm"
@@ -580,6 +640,17 @@ export function MidweekView({
         onClose={() => setPlannerBlock(null)}
         onStartFocus={onStartFocus}
       />
+
+      <ReplanFromNowModal
+        isOpen={Boolean(replanPreview)}
+        replanResult={replanPreview}
+        tasks={tasks}
+        applying={applyingReplan}
+        onConfirm={() => void handleConfirmReplan()}
+        onClose={() => setReplanPreview(null)}
+      />
+
+      <UndoToast toast={toast} onDismiss={dismissToast} />
     </section>
   );
 }

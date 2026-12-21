@@ -1,6 +1,6 @@
 import type { Task, WeeklySprint } from '../types';
 import { HAT_META } from './constants';
-import { formatTime24h } from './dateUtils';
+import { formatTime24h, getEventLocalDateIso } from './dateUtils';
 
 export const WEEK_SUMMARY_EVENT_SUMMARY = 'משימות השבוע – מוכן לשלישי';
 export const ROLLED_OVER_STATUS_LABEL = '↩️ לא הושלם – חזר לבנק';
@@ -68,10 +68,81 @@ function compareStrings(a: string, b: string): number {
   return 0;
 }
 
-export function isTaskInWeekSummary(task: Task, sprintId: string): boolean {
-  return (
-    task.sprint_id === sprintId || task.rolled_from_sprint_id === sprintId
+const ISO_DATE_PREFIX_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function isScheduledStartInSprintWeek(
+  scheduledStart: string | null | undefined,
+  weekStartIso: string,
+  weekEndIso: string,
+): boolean {
+  if (!scheduledStart) {
+    return false;
+  }
+  const startMs = new Date(scheduledStart).getTime();
+  if (Number.isNaN(startMs)) {
+    return false;
+  }
+  const dateIso = getEventLocalDateIso(scheduledStart);
+  if (!ISO_DATE_PREFIX_REGEX.test(dateIso)) {
+    return false;
+  }
+  return dateIso >= weekStartIso && dateIso <= weekEndIso;
+}
+
+export function isTaskInWeekSummary(
+  task: Task,
+  sprint: Pick<WeeklySprint, 'id' | 'week_start_date'>,
+): boolean {
+  if (task.sprint_id === sprint.id || task.rolled_from_sprint_id === sprint.id) {
+    return true;
+  }
+  if (task.sprint_id !== null || task.status === 'backlog') {
+    return false;
+  }
+  const weekStartIso = normalizeIsoDate(sprint.week_start_date);
+  const weekEndIso = addLocalDaysIso(weekStartIso, 6);
+  return isScheduledStartInSprintWeek(task.scheduled_start, weekStartIso, weekEndIso);
+}
+
+function buildSchoolPlanDateByTaskId(
+  schoolPlans: Record<string, string[]> | undefined,
+  weekStartIso: string,
+  weekEndIso: string,
+): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!schoolPlans) {
+    return result;
+  }
+  const entries = Object.entries(schoolPlans).sort((a, b) =>
+    compareStrings(a[0], b[0]),
   );
+  for (const [planKey, taskIds] of entries) {
+    const separatorIdx = planKey.indexOf('|');
+    if (separatorIdx !== 10) {
+      continue;
+    }
+    const dateIso = planKey.slice(0, 10);
+    if (!ISO_DATE_PREFIX_REGEX.test(dateIso)) {
+      continue;
+    }
+    if (dateIso < weekStartIso || dateIso > weekEndIso) {
+      continue;
+    }
+    for (const taskId of taskIds) {
+      const existing = result.get(taskId);
+      if (!existing || dateIso < existing) {
+        result.set(taskId, dateIso);
+      }
+    }
+  }
+  return result;
+}
+
+function formatSchoolPlanSchedule(dateIso: string): string {
+  const [year, month, day] = parseIsoDateParts(dateIso);
+  const date = new Date(year, month - 1, day);
+  const dayName = HEBREW_DAY_NAMES[date.getDay()] ?? 'ראשון';
+  return `שהייה ${dayName}`;
 }
 
 function isRolledOutOfSprint(task: Task, sprintId: string): boolean {
@@ -149,10 +220,16 @@ export function buildWeekSummaryDescription(
   sprint: WeeklySprint,
   tasks: Task[],
   now: Date = new Date(),
+  schoolPlans?: Record<string, string[]>,
 ): string {
   const weekStartIso = normalizeIsoDate(sprint.week_start_date);
   const weekEndIso = addLocalDaysIso(weekStartIso, 6);
   const header = `שבוע ${formatDdMmYyyyFromIso(weekStartIso)} – ${formatDdMmYyyyFromIso(weekEndIso)} | עודכן: ${formatLocalDateTimeDdMmYyyyHm(now)}`;
+  const schoolPlanDateByTaskId = buildSchoolPlanDateByTaskId(
+    schoolPlans,
+    weekStartIso,
+    weekEndIso,
+  );
 
   const seenTaskIds = new Set<string>();
   const summaryEntries: Array<{
@@ -161,10 +238,20 @@ export function buildWeekSummaryDescription(
     start: string | null;
     end: string | null;
     isScheduled: boolean;
+    schoolPlanDateIso: string | null;
   }> = [];
 
   for (const task of tasks) {
-    if (!isTaskInWeekSummary(task, sprint.id) || seenTaskIds.has(task.id)) {
+    if (seenTaskIds.has(task.id)) {
+      continue;
+    }
+    const schoolPlanDateIso =
+      (task.sprint_id === null || task.sprint_id === sprint.id)
+        ? (schoolPlanDateByTaskId.get(task.id) ?? null)
+        : null;
+    const inSummary =
+      isTaskInWeekSummary(task, sprint) || schoolPlanDateIso !== null;
+    if (!inSummary) {
       continue;
     }
     seenTaskIds.add(task.id);
@@ -176,6 +263,7 @@ export function buildWeekSummaryDescription(
       start,
       end,
       isScheduled: hasValidScheduleRange(start, end),
+      schoolPlanDateIso,
     });
   }
 
@@ -204,13 +292,18 @@ export function buildWeekSummaryDescription(
     return `${header}\nאין משימות השבוע`;
   }
 
-  const lines = summaryEntries.map(({ task, isRolled, start, end }) => {
-    const status = formatTaskStatus(task, isRolled);
-    const title = sanitizeTitleForSingleLine(task.title);
-    const hat = HAT_META[task.hat].label;
-    const schedule = formatScheduleRange(start, end);
-    return `${status} | ${title} | ${hat} | ${schedule}`;
-  });
+  const lines = summaryEntries.map(
+    ({ task, isRolled, start, end, isScheduled, schoolPlanDateIso }) => {
+      const status = formatTaskStatus(task, isRolled);
+      const title = sanitizeTitleForSingleLine(task.title);
+      const hat = HAT_META[task.hat].label;
+      const schedule =
+        !isRolled && !isScheduled && schoolPlanDateIso
+          ? formatSchoolPlanSchedule(schoolPlanDateIso)
+          : formatScheduleRange(start, end);
+      return `${status} | ${title} | ${hat} | ${schedule}`;
+    },
+  );
 
   return [header, ...lines].join('\n');
 }
@@ -219,13 +312,14 @@ export function buildWeekSummaryEventPayload(
   sprint: WeeklySprint,
   tasks: Task[],
   now: Date = new Date(),
+  schoolPlans?: Record<string, string[]>,
 ): WeekSummaryEventPayload {
   const startDateIso = normalizeIsoDate(sprint.week_start_date);
   const endDateIso = addLocalDaysIso(startDateIso, 1);
 
   return {
     summary: WEEK_SUMMARY_EVENT_SUMMARY,
-    description: buildWeekSummaryDescription(sprint, tasks, now),
+    description: buildWeekSummaryDescription(sprint, tasks, now, schoolPlans),
     start: { date: startDateIso },
     end: { date: endDateIso },
     transparency: 'transparent',

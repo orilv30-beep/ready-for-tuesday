@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Inbox, PlusCircle, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Inbox, Pencil, PlusCircle, Trash2 } from 'lucide-react';
 import type { ParkingLotItem, Task } from '../../types';
 import { Card } from '../ui/Card';
 import { SampleBadge } from '../ui/SampleBadge';
@@ -9,6 +9,7 @@ export interface ErrandsChecklistProps {
   dailyCapMinutes: number;
   embedded?: boolean;
   onToggleTaskDone: (taskId: string) => void;
+  onEditTask?: (task: Task) => void;
   onToggleParkingProcessed: (id: string) => void;
   onDeleteParkingItem: (id: string) => void;
   onPromoteParkingItem?: (item: ParkingLotItem) => void;
@@ -20,6 +21,7 @@ export function ErrandsChecklist({
   dailyCapMinutes,
   embedded = false,
   onToggleTaskDone,
+  onEditTask,
   onToggleParkingProcessed,
   onDeleteParkingItem,
   onPromoteParkingItem,
@@ -86,12 +88,25 @@ export function ErrandsChecklist({
                       </span>
                       {task.is_sample && <SampleBadge />}
                     </button>
-                    <span className="text-xs text-[#8C7D70] shrink-0 whitespace-nowrap">
-                      <span dir="ltr" className="tabular-nums">
-                        {task.estimated_minutes}
-                      </span>{' '}
-                      דק&apos;
-                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-xs text-[#8C7D70] whitespace-nowrap">
+                        <span dir="ltr" className="tabular-nums">
+                          {task.estimated_minutes}
+                        </span>{' '}
+                        דק&apos;
+                      </span>
+                      {onEditTask && (
+                        <button
+                          type="button"
+                          onClick={() => onEditTask(task)}
+                          title="ערוך משימה"
+                          aria-label="ערוך משימה"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </li>
                 );
               })}

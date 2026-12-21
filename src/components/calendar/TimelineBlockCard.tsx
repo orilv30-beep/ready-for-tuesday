@@ -2,6 +2,7 @@ import { CalendarCheck2, GraduationCap, Lock, Play, Sparkles, Trash2, X } from '
 import type { CalendarEvent } from '../../types';
 import { HAT_META, SCHOOL_TASK_BLOCK_STYLE, TIER_META } from '../../lib/constants';
 import { formatTime24h } from '../../lib/dateUtils';
+import { CalendarSyncBadge } from '../ui/CalendarSyncBadge';
 import { HatBadge } from '../ui/HatBadge';
 import { SampleBadge } from '../ui/SampleBadge';
 
@@ -188,6 +189,11 @@ export function TimelineBlockCard({
               </span>{' '}
               דק&apos;
             </span>
+            <CalendarSyncBadge
+              scheduledStart={event.start}
+              scheduledEnd={event.end}
+              googleEventId={event.google_event_id}
+            />
           </div>
         </div>
 

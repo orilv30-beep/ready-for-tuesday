@@ -13,5 +13,6 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "calendar-auth"]
+  "include": ["src", "calendar-auth", "push-worker"],
+  "exclude": ["src/sw.ts"]
 }

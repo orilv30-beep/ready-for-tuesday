@@ -199,6 +199,7 @@ export interface NotificationSettings {
   night_guard_enabled: boolean;
   focus_start_enabled: boolean;
   focus_start_time: string;
+  calendar_weekly_reminders?: boolean;
 }
 
 /** הגדרות משתמש (UserSettings) */
@@ -336,6 +337,7 @@ export interface CalendarEvent {
   calendar_id?: string;
   is_locked: boolean;
   task_id?: string;
+  google_event_id?: string | null;
   hat?: HatType;
   tier?: TaskTier;
   is_anchor?: boolean;

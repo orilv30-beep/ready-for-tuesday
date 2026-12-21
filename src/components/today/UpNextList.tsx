@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ArrowUpRight, CalendarClock, Check, ChevronDown, ChevronUp, Play } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, Check, ChevronDown, ChevronUp, Pencil, Play } from 'lucide-react';
 import { WEEKDAY_LABELS } from '../../lib/constants';
 import { formatTime24h } from '../../lib/dateUtils';
 import { getWeekdayKeyFromDateIso } from '../../lib/scheduleEngine';
 import type { Task } from '../../types';
+import { CalendarSyncBadge } from '../ui/CalendarSyncBadge';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
 import { SampleBadge } from '../ui/SampleBadge';
@@ -14,6 +15,7 @@ export interface UpNextListProps {
   onSetActive: (taskId: string) => void;
   onStartFocus: (taskId: string) => void;
   onToggleDone: (taskId: string) => void;
+  onEditTask?: (task: Task) => void;
 }
 
 const INITIAL_VISIBLE_COUNT = 4;
@@ -24,6 +26,7 @@ export function UpNextList({
   onSetActive,
   onStartFocus,
   onToggleDone,
+  onEditTask,
 }: UpNextListProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -92,14 +95,21 @@ export function UpNextList({
                       </span>
                     </p>
                     {scheduledBadge && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#DFCDBA] bg-[#FAF5EC] px-2 py-0.5 text-xs font-medium text-[#6B4423]">
-                        <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{scheduledBadge.dayLabel}</span>
-                        <span aria-hidden="true">•</span>
-                        <span dir="ltr" className="tabular-nums whitespace-nowrap">
-                          {scheduledBadge.timeRange}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#DFCDBA] bg-[#FAF5EC] px-2 py-0.5 text-xs font-medium text-[#6B4423]">
+                          <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{scheduledBadge.dayLabel}</span>
+                          <span aria-hidden="true">•</span>
+                          <span dir="ltr" className="tabular-nums whitespace-nowrap">
+                            {scheduledBadge.timeRange}
+                          </span>
                         </span>
-                      </span>
+                        <CalendarSyncBadge
+                          scheduledStart={task.scheduled_start}
+                          scheduledEnd={task.scheduled_end}
+                          googleEventId={task.google_event_id}
+                        />
+                      </div>
                     )}
                   </div>
                 </div>
@@ -107,6 +117,17 @@ export function UpNextList({
                 <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full sm:shrink-0">
                   {task.is_sample && <SampleBadge />}
                   <HatBadge hat={task.hat} tier={task.tier} label={customLabel} />
+                  {onEditTask && (
+                    <button
+                      type="button"
+                      onClick={() => onEditTask(task)}
+                      title="ערוך משימה"
+                      aria-label="ערוך משימה"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-[#8C7D70] hover:bg-[#F4EFE6] hover:text-[#2E241C] transition-colors cursor-pointer"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onSetActive(task.id)}

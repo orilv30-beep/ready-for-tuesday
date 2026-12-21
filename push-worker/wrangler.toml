@@ -1,0 +1,26 @@
+name = "rft-push"
+main = "src/index.ts"
+compatibility_date = "2026-12-21"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "PUSH_JOBS"
+# החלף במזהה אמיתי לאחר הרצת: npx wrangler kv namespace create PUSH_JOBS
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# משתני סביבה לא-סודיים (יש להגדיר לפני הפריסה או בלוח הבקרה של Cloudflare):
+# [vars]
+# VAPID_PUBLIC_KEY = "REPLACE_WITH_VAPID_PUBLIC_KEY"
+# VAPID_SUBJECT = "mailto:you@example.com"
+# ALLOWED_ORIGINS = "https://orilv30-beep.github.io,http://localhost:5173,http://localhost:4173"
+#
+# את המפתח הפרטי יש להגדיר אך ורק כ-Secret:
+# npx wrangler secret put VAPID_PRIVATE_KEY

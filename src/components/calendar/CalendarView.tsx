@@ -18,6 +18,7 @@ import { useSprint } from '../../store/SprintContext';
 import { SmartSprintPlanPanel } from '../motzash/SmartSprintPlanPanel';
 import { SchoolTimePlanner } from '../school/SchoolTimePlanner';
 import { Button } from '../ui/Button';
+import { CalendarSyncNotice } from '../ui/CalendarSyncNotice';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
 import { Modal } from '../ui/Modal';
 import { AddBlockModal } from './AddBlockModal';
@@ -110,6 +111,7 @@ export function CalendarView({
           end: t.scheduled_end!,
           is_locked: false,
           task_id: t.id,
+          google_event_id: t.google_event_id,
           hat: t.hat,
           tier: t.tier,
           is_anchor: activeSprint?.anchor_task_id === t.id,
@@ -221,6 +223,9 @@ export function CalendarView({
       )}
       {showSyncErrorBanner && (
         <ErrorBanner message={calendarSync.error_message ?? 'הסנכרון עם Google Calendar מושהה'} onRetry={handleSync} />
+      )}
+      {!embedded && (
+        <CalendarSyncNotice onOpenCalendarSettings={onOpenCalendarSettings} />
       )}
 
       <CalendarDateHeader

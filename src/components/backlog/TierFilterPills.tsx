@@ -1,8 +1,6 @@
-export type BacklogTierFilter =
-  | 'all'
-  | 'must_this_week'
-  | 'buffer_next_week'
-  | 'recurring';
+import type { BacklogTierFilter } from '../../lib/backlogFilter';
+
+export type { BacklogTierFilter };
 
 interface TierFilterPillsProps {
   selectedFilter: BacklogTierFilter;

@@ -87,7 +87,12 @@ import {
   type FreeSlotMatch,
   type UpdateBankItemInput,
 } from '../lib/taskBankEngine';
+import { syncFocusPushForTransition } from '../lib/focusPush';
 import { isTaskInWeekSummary } from '../lib/weekSummary';
+import {
+  formatCalendarBlockSyncErrorMessage,
+  getUnsyncedScheduledTasks,
+} from '../lib/calendarSyncHelpers';
 import {
   googleCalendarService,
   shouldRenewToken,
@@ -165,6 +170,8 @@ export interface SprintContextValue {
   taskBank: TaskBankState;
   schoolPlans: Record<string, string[]>;
   calendarSync: CalendarSyncState;
+  calendarBlockSyncIssue: CalendarBlockSyncIssue | null;
+  hasCalendarConnectionHistory: boolean;
   cloudSync: CloudSyncState;
   isGoogleCalendarConfigured: boolean;
   googleClientId: string;
@@ -240,6 +247,18 @@ export interface SprintContextValue {
     rangeStartIso?: string,
     rangeEndIso?: string,
   ) => Promise<void>;
+  retryCalendarBlockSync: () => Promise<void>;
+  uploadUnsyncedBlocks: () => Promise<{ uploaded: number; failed: number }>;
+  syncWeeklyCalendarReminders: () => Promise<{
+    ok: boolean;
+    error?: string;
+    disconnected?: boolean;
+  }>;
+  removeWeeklyCalendarReminders: () => Promise<{
+    ok: boolean;
+    error?: string;
+    disconnected?: boolean;
+  }>;
   syncCloudNow: () => Promise<void>;
   reconnectForCloudSync: () => Promise<void>;
   connectGoogleCalendar: () => Promise<void>;
@@ -381,6 +400,158 @@ export async function runUpdateTask(
   deps.scheduleWeekSummarySync();
 }
 
+export interface CalendarBlockSyncFailure {
+  taskId: string;
+  reason: string;
+}
+
+export interface CalendarBlockSyncIssue {
+  message: string;
+  failedTaskIds: string[];
+  isDisconnected?: boolean;
+}
+
+export interface BatchCalendarSyncResult {
+  uploaded: number;
+  failed: number;
+  failures: CalendarBlockSyncFailure[];
+}
+
+export interface SyncBatchCalendarBlocksDeps {
+  commitSnapshot: (
+    updater: (prev: AppSnapshot) => AppSnapshot,
+  ) => Promise<boolean>;
+  getSnapshot: () => AppSnapshot;
+  setCalendarSync: (state: CalendarSyncState) => void;
+  setCalendarBlockSyncIssue: (issue: CalendarBlockSyncIssue | null) => void;
+  calendarService?: Pick<
+    typeof googleCalendarService,
+    | 'isConnected'
+    | 'wasPreviouslyConnected'
+    | 'trySilentRefresh'
+    | 'deleteSprintBlock'
+    | 'upsertSprintBlock'
+    | 'getWriteCalendarId'
+    | 'getSyncState'
+  >;
+}
+
+export async function runSyncBatchCalendarBlocks(
+  tasksToUpsert: Task[],
+  eventIdsToDelete: string[],
+  deps: SyncBatchCalendarBlocksDeps,
+): Promise<BatchCalendarSyncResult> {
+  const calendarService = deps.calendarService ?? googleCalendarService;
+  const eligibleTasks = tasksToUpsert.filter(
+    (task) =>
+      Boolean(task.scheduled_start && task.scheduled_end) &&
+      task.status !== 'done',
+  );
+
+  if (eligibleTasks.length === 0 && eventIdsToDelete.length === 0) {
+    return { uploaded: 0, failed: 0, failures: [] };
+  }
+
+  let connected = calendarService.isConnected();
+  if (!connected && calendarService.wasPreviouslyConnected()) {
+    try {
+      connected = await calendarService.trySilentRefresh();
+    } catch {
+      connected = false;
+    }
+  }
+
+  if (!connected) {
+    deps.setCalendarSync(calendarService.getSyncState());
+    if (eligibleTasks.length > 0) {
+      const failures: CalendarBlockSyncFailure[] = eligibleTasks.map((task) => ({
+        taskId: task.id,
+        reason: 'לא מחובר',
+      }));
+      deps.setCalendarBlockSyncIssue({
+        message: formatCalendarBlockSyncErrorMessage(eligibleTasks.length, true),
+        failedTaskIds: eligibleTasks.map((task) => task.id),
+        isDisconnected: true,
+      });
+      return { uploaded: 0, failed: eligibleTasks.length, failures };
+    }
+    return { uploaded: 0, failed: 0, failures: [] };
+  }
+
+  const writeCalId = deps.getSnapshot().settings.write_calendar_id;
+  for (const eventId of eventIdsToDelete) {
+    try {
+      await calendarService.deleteSprintBlock(eventId, writeCalId);
+    } catch {
+      // Non-blocking remote cleanup
+    }
+  }
+
+  const updatedEventIds = new Map<string, string>();
+  const failures: CalendarBlockSyncFailure[] = [];
+  let uploaded = 0;
+
+  for (const task of eligibleTasks) {
+    try {
+      const eventId = await calendarService.upsertSprintBlock(
+        task,
+        calendarService.getWriteCalendarId() ?? writeCalId,
+      );
+      uploaded += 1;
+      if (eventId && eventId !== task.google_event_id) {
+        updatedEventIds.set(task.id, eventId);
+      }
+    } catch (error) {
+      failures.push({
+        taskId: task.id,
+        reason:
+          error instanceof Error ? error.message : 'שגיאה בסנכרון הבלוק ליומן',
+      });
+    }
+  }
+
+  deps.setCalendarSync(calendarService.getSyncState());
+  const syncedWriteCalId = calendarService.getWriteCalendarId();
+  if (
+    updatedEventIds.size > 0 ||
+    (syncedWriteCalId && syncedWriteCalId !== writeCalId)
+  ) {
+    const syncedAtIso = new Date().toISOString();
+    await deps.commitSnapshot((prev) => ({
+      ...prev,
+      settings:
+        syncedWriteCalId && syncedWriteCalId !== prev.settings.write_calendar_id
+          ? { ...prev.settings, write_calendar_id: syncedWriteCalId }
+          : prev.settings,
+      tasks:
+        updatedEventIds.size > 0
+          ? prev.tasks.map((task) => {
+              const newEventId = updatedEventIds.get(task.id);
+              return newEventId
+                ? { ...task, google_event_id: newEventId, updated_at: syncedAtIso }
+                : task;
+            })
+          : prev.tasks,
+    }));
+  }
+
+  if (failures.length === 0) {
+    deps.setCalendarBlockSyncIssue(null);
+  } else {
+    const disconnectedAfter = !calendarService.isConnected();
+    deps.setCalendarBlockSyncIssue({
+      message: formatCalendarBlockSyncErrorMessage(
+        failures.length,
+        disconnectedAfter,
+      ),
+      failedTaskIds: failures.map((item) => item.taskId),
+      isDisconnected: disconnectedAfter,
+    });
+  }
+
+  return { uploaded, failed: failures.length, failures };
+}
+
 function createId(): string {
   if (
     typeof crypto !== 'undefined' &&
@@ -438,6 +609,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
   const [obligationOverrideActive, setObligationOverrideActive] =
     useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [calendarBlockSyncIssue, setCalendarBlockSyncIssue] =
+    useState<CalendarBlockSyncIssue | null>(null);
 
   const runWeekSummarySyncNow = useCallback(() => {
     if (weekSummaryTimerRef.current !== null) {
@@ -458,14 +631,23 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     if (!targetSprint) {
       return;
     }
-    const sprintTasks = current.tasks.filter((task) =>
-      isTaskInWeekSummary(task, targetSprint.id),
+    const schoolPlanTaskIds = new Set<string>();
+    for (const ids of Object.values(current.schoolPlans ?? {})) {
+      for (const id of ids) {
+        schoolPlanTaskIds.add(id);
+      }
+    }
+    const sprintTasks = current.tasks.filter(
+      (task) =>
+        isTaskInWeekSummary(task, targetSprint) ||
+        schoolPlanTaskIds.has(task.id),
     );
     void googleCalendarService
       .upsertWeekSummary(
         targetSprint,
         sprintTasks,
         current.settings.write_calendar_id,
+        current.schoolPlans,
       )
       .catch(() => {
         // Non-blocking remote week summary sync
@@ -1068,6 +1250,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      const prevActiveFocusSession = snapshotRef.current.activeFocusSession;
       const saved = await commitSnapshot((prev) => {
         const nextSchoolPlans: Record<string, string[]> = {};
         for (const [key, ids] of Object.entries(prev.schoolPlans ?? {})) {
@@ -1091,6 +1274,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         };
       });
       if (saved) {
+        if (prevActiveFocusSession?.task_id === taskId) {
+          syncFocusPushForTransition(prevActiveFocusSession, null, '');
+        }
         scheduleWeekSummarySync();
       }
     },
@@ -1316,7 +1502,16 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         updated_at: nowIso,
       };
 
-      if (googleCalendarService.isConnected()) {
+      let isConnectedForBlock = googleCalendarService.isConnected();
+      if (!isConnectedForBlock && googleCalendarService.wasPreviouslyConnected()) {
+        try {
+          isConnectedForBlock = await googleCalendarService.trySilentRefresh();
+        } catch {
+          isConnectedForBlock = false;
+        }
+      }
+
+      if (isConnectedForBlock) {
         try {
           const eventId = await googleCalendarService.upsertSprintBlock(
             updatedTask,
@@ -1327,14 +1522,53 @@ export function SprintProvider({ children }: { children: ReactNode }) {
             google_event_id: eventId,
           };
           setCalendarSync(googleCalendarService.getSyncState());
-        } catch (error) {
+          setCalendarBlockSyncIssue((prev) => {
+            if (!prev) return null;
+            const remaining = prev.failedTaskIds.filter(
+              (id) => id !== updatedTask.id,
+            );
+            if (remaining.length === 0) return null;
+            return {
+              ...prev,
+              failedTaskIds: remaining,
+              message: formatCalendarBlockSyncErrorMessage(
+                remaining.length,
+                Boolean(prev.isDisconnected),
+              ),
+            };
+          });
+        } catch {
           setCalendarSync(googleCalendarService.getSyncState());
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : 'הבלוק נשמר מקומית, אך סנכרון Google Calendar נכשל.',
-          );
+          const disconnectedAfter = !googleCalendarService.isConnected();
+          setCalendarBlockSyncIssue((prev) => {
+            const nextIds = Array.from(
+              new Set([...(prev?.failedTaskIds ?? []), updatedTask.id]),
+            );
+            return {
+              message: formatCalendarBlockSyncErrorMessage(
+                nextIds.length,
+                disconnectedAfter,
+              ),
+              failedTaskIds: nextIds,
+              isDisconnected: disconnectedAfter,
+            };
+          });
         }
+      } else {
+        setCalendarSync(googleCalendarService.getSyncState());
+        setCalendarBlockSyncIssue((prev) => {
+          const nextIds = Array.from(
+            new Set([...(prev?.failedTaskIds ?? []), updatedTask.id]),
+          );
+          return {
+            message:
+              nextIds.length === 1
+                ? 'הבלוק נשמר מקומית בלבד — היומן לא מחובר.'
+                : formatCalendarBlockSyncErrorMessage(nextIds.length, true),
+            failedTaskIds: nextIds,
+            isDisconnected: true,
+          };
+        });
       }
 
       const syncedWriteCalId = googleCalendarService.getWriteCalendarId();
@@ -1526,69 +1760,120 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     async (
       tasksToUpsert: Task[],
       eventIdsToDelete: string[],
-    ): Promise<void> => {
-      if (!googleCalendarService.isConnected()) {
-        return;
-      }
-      if (tasksToUpsert.length === 0 && eventIdsToDelete.length === 0) {
-        return;
-      }
+    ): Promise<BatchCalendarSyncResult> =>
+      runSyncBatchCalendarBlocks(tasksToUpsert, eventIdsToDelete, {
+        commitSnapshot,
+        getSnapshot: () => snapshotRef.current,
+        setCalendarSync,
+        setCalendarBlockSyncIssue,
+      }),
+    [commitSnapshot],
+  );
 
-      const writeCalId = snapshotRef.current.settings.write_calendar_id;
-      for (const eventId of eventIdsToDelete) {
-        try {
-          await googleCalendarService.deleteSprintBlock(eventId, writeCalId);
-        } catch {
-          // Non-blocking remote cleanup
-        }
-      }
+  const uploadUnsyncedBlocks = useCallback(async (): Promise<{
+    uploaded: number;
+    failed: number;
+  }> => {
+    const unsynced = getUnsyncedScheduledTasks(
+      snapshotRef.current.tasks,
+      new Date(),
+    );
+    if (unsynced.length === 0) {
+      setCalendarBlockSyncIssue(null);
+      return { uploaded: 0, failed: 0 };
+    }
+    const result = await syncBatchCalendarBlocks(unsynced, []);
+    scheduleWeekSummarySync();
+    return { uploaded: result.uploaded, failed: result.failed };
+  }, [syncBatchCalendarBlocks, scheduleWeekSummarySync]);
 
-      const updatedEventIds = new Map<string, string>();
-      for (const task of tasksToUpsert) {
-        if (!task.scheduled_start || !task.scheduled_end || task.status === 'done') {
-          continue;
-        }
-        try {
-          const eventId = await googleCalendarService.upsertSprintBlock(
-            task,
-            googleCalendarService.getWriteCalendarId() ?? writeCalId,
-          );
-          if (eventId && eventId !== task.google_event_id) {
-            updatedEventIds.set(task.id, eventId);
-          }
-        } catch {
-          // Non-blocking remote sprint block sync
-        }
+  const retryCalendarBlockSync = useCallback(async (): Promise<void> => {
+    const current = snapshotRef.current;
+    const failedIdSet = new Set(calendarBlockSyncIssue?.failedTaskIds ?? []);
+    const unsyncedTasks = getUnsyncedScheduledTasks(current.tasks, new Date());
+    const byId = new Map<string, Task>();
+    for (const task of current.tasks) {
+      if (
+        failedIdSet.has(task.id) &&
+        task.scheduled_start &&
+        task.scheduled_end &&
+        task.status !== 'done'
+      ) {
+        byId.set(task.id, task);
       }
+    }
+    for (const task of unsyncedTasks) {
+      if (!byId.has(task.id)) {
+        byId.set(task.id, task);
+      }
+    }
+    const tasksToSync = Array.from(byId.values());
+    if (tasksToSync.length === 0) {
+      setCalendarBlockSyncIssue(null);
+      return;
+    }
+    await syncBatchCalendarBlocks(tasksToSync, []);
+    scheduleWeekSummarySync();
+  }, [calendarBlockSyncIssue, syncBatchCalendarBlocks, scheduleWeekSummarySync]);
 
+  const syncWeeklyCalendarReminders = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+    disconnected?: boolean;
+  }> => {
+    const current = snapshotRef.current;
+    try {
+      await googleCalendarService.upsertWeeklyReminders(
+        current.settings.write_calendar_id,
+      );
       setCalendarSync(googleCalendarService.getSyncState());
       const syncedWriteCalId = googleCalendarService.getWriteCalendarId();
       if (
-        updatedEventIds.size > 0 ||
-        (syncedWriteCalId && syncedWriteCalId !== writeCalId)
+        syncedWriteCalId &&
+        syncedWriteCalId !== snapshotRef.current.settings.write_calendar_id
       ) {
-        const syncedAtIso = new Date().toISOString();
         await commitSnapshot((prev) => ({
           ...prev,
-          settings:
-            syncedWriteCalId &&
-            syncedWriteCalId !== prev.settings.write_calendar_id
-              ? { ...prev.settings, write_calendar_id: syncedWriteCalId }
-              : prev.settings,
-          tasks:
-            updatedEventIds.size > 0
-              ? prev.tasks.map((task) => {
-                  const newEventId = updatedEventIds.get(task.id);
-                  return newEventId
-                    ? { ...task, google_event_id: newEventId, updated_at: syncedAtIso }
-                    : task;
-                })
-              : prev.tasks,
+          settings: {
+            ...prev.settings,
+            write_calendar_id: syncedWriteCalId,
+          },
         }));
       }
-    },
-    [commitSnapshot],
-  );
+      return { ok: true };
+    } catch (error) {
+      setCalendarSync(googleCalendarService.getSyncState());
+      const disconnected = !googleCalendarService.isConnected();
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'לא הצלחנו לסנכרן את התזכורות השבועיות ב-Google Calendar.';
+      return { ok: false, error: message, disconnected };
+    }
+  }, [commitSnapshot]);
+
+  const removeWeeklyCalendarReminders = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+    disconnected?: boolean;
+  }> => {
+    const current = snapshotRef.current;
+    try {
+      await googleCalendarService.removeWeeklyReminders(
+        current.settings.write_calendar_id,
+      );
+      setCalendarSync(googleCalendarService.getSyncState());
+      return { ok: true };
+    } catch (error) {
+      setCalendarSync(googleCalendarService.getSyncState());
+      const disconnected = !googleCalendarService.isConnected();
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'לא הצלחנו להסיר את התזכורות השבועיות מ-Google Calendar.';
+      return { ok: false, error: message, disconnected };
+    }
+  }, []);
 
   const startOrUpdateMotzashSprint = useCallback(
     async (payload: MotzashSprintPayload): Promise<WeeklySprint> => {
@@ -1826,10 +2111,14 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       const eventIdsToDelete: string[] = [];
 
       const saved = await commitSnapshot((prev) => {
-        if (!prev.activeSprint) {
+        const sprintId = prev.activeSprint?.id ?? null;
+        if (
+          !sprintId &&
+          payload.midweekPocketPlacements.length === 0 &&
+          payload.midweekSchoolPlacements.length === 0
+        ) {
           return prev;
         }
-        const sprintId = prev.activeSprint.id;
 
         const updatedTasks = prev.tasks.map((task) => {
           const schoolMove = midweekSchoolMap.get(task.id);
@@ -1865,7 +2154,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           }
 
           const sprintPlacement = sprintPlacementMap.get(task.id);
-          if (sprintPlacement) {
+          if (sprintPlacement && sprintId) {
             const nextTask: Task = {
               ...task,
               sprint_id: sprintId,
@@ -1901,6 +2190,14 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           if (!currentList.includes(item.taskId)) {
             nextSchoolPlans[planKey] = [...currentList, item.taskId];
           }
+        }
+
+        if (!prev.activeSprint) {
+          return {
+            ...prev,
+            tasks: updatedTasks,
+            schoolPlans: nextSchoolPlans,
+          };
         }
 
         let nextAnchorId = prev.activeSprint.anchor_task_id;
@@ -2021,6 +2318,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         first_step_done: false,
       };
 
+      const prevSession = current.activeFocusSession;
       await commitSnapshot((prev) => ({
         ...prev,
         activeFocusSession: newSession,
@@ -2031,12 +2329,14 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         ),
       }));
 
+      syncFocusPushForTransition(prevSession, newSession, targetTask.title);
       return newSession;
     },
     [commitSnapshot],
   );
 
   const pauseFocusSession = useCallback(async (): Promise<void> => {
+    const prevSession = snapshotRef.current.activeFocusSession;
     const nowIso = new Date().toISOString();
     await commitSnapshot((prev) => {
       if (!prev.activeFocusSession || prev.activeFocusSession.paused_at) {
@@ -2050,9 +2350,12 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+    const nextSession = snapshotRef.current.activeFocusSession;
+    syncFocusPushForTransition(prevSession, nextSession, '');
   }, [commitSnapshot]);
 
   const resumeFocusSession = useCallback(async (): Promise<void> => {
+    const prevSession = snapshotRef.current.activeFocusSession;
     const nowMs = Date.now();
     await commitSnapshot((prev) => {
       const active = prev.activeFocusSession;
@@ -2073,6 +2376,16 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+    const nextSession = snapshotRef.current.activeFocusSession;
+    const focusTask = nextSession
+      ? snapshotRef.current.tasks.find((t) => t.id === nextSession.task_id)
+      : null;
+    syncFocusPushForTransition(
+      prevSession,
+      nextSession,
+      focusTask?.title ?? '',
+      nowMs,
+    );
   }, [commitSnapshot]);
 
   const extendFocusSession = useCallback(async (): Promise<void> => {
@@ -2110,6 +2423,16 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+    const nextSession = snapshotRef.current.activeFocusSession;
+    const focusTask = nextSession
+      ? snapshotRef.current.tasks.find((t) => t.id === nextSession.task_id)
+      : null;
+    syncFocusPushForTransition(
+      active,
+      nextSession,
+      focusTask?.title ?? '',
+      nowMs,
+    );
   }, [commitSnapshot]);
 
   const adjustFocusSessionMinutes = useCallback(
@@ -2117,6 +2440,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       if (!Number.isFinite(deltaMinutes) || deltaMinutes === 0) {
         return;
       }
+      const prevSession = snapshotRef.current.activeFocusSession;
       const nowMs = Date.now();
       await commitSnapshot((prev) => {
         const current = prev.activeFocusSession;
@@ -2150,11 +2474,22 @@ export function SprintProvider({ children }: { children: ReactNode }) {
           },
         };
       });
+      const nextSession = snapshotRef.current.activeFocusSession;
+      const focusTask = nextSession
+        ? snapshotRef.current.tasks.find((t) => t.id === nextSession.task_id)
+        : null;
+      syncFocusPushForTransition(
+        prevSession,
+        nextSession,
+        focusTask?.title ?? '',
+        nowMs,
+      );
     },
     [commitSnapshot],
   );
 
   const recordFocusBreak = useCallback(async (): Promise<void> => {
+    const prevSession = snapshotRef.current.activeFocusSession;
     const nowIso = new Date().toISOString();
     await commitSnapshot((prev) => {
       const active = prev.activeFocusSession;
@@ -2170,6 +2505,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+    const nextSession = snapshotRef.current.activeFocusSession;
+    syncFocusPushForTransition(prevSession, nextSession, '');
   }, [commitSnapshot]);
 
   const toggleFocusFirstStepDone = useCallback(async (): Promise<void> => {
@@ -2192,7 +2529,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     async (outcome: FocusOutcome, actualMinutes: number): Promise<void> => {
       const nowIso = new Date().toISOString();
       const safeMinutes = Math.max(0, Math.round(actualMinutes));
-      const finishedTaskId = snapshotRef.current.activeFocusSession?.task_id ?? null;
+      const prevSession = snapshotRef.current.activeFocusSession;
+      const finishedTaskId = prevSession?.task_id ?? null;
 
       const saved = await commitSnapshot(
         (prev) => {
@@ -2234,6 +2572,9 @@ export function SprintProvider({ children }: { children: ReactNode }) {
         },
         'הסשן נשמר מקומית בזיכרון וניתן לנסות לשמור שוב.',
       );
+      if (saved && prevSession) {
+        syncFocusPushForTransition(prevSession, null, '');
+      }
       if (saved && finishedTaskId && outcome === 'completed') {
         const updatedTask = snapshotRef.current.tasks.find(
           (task) => task.id === finishedTaskId,
@@ -2579,6 +2920,7 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     cloudFileIdRef.current = null;
     googleCalendarService.disconnect();
     setCalendarSync(googleCalendarService.getSyncState());
+    setCalendarBlockSyncIssue(null);
     setCloudSync({
       status: 'disconnected',
       last_synced_at: null,
@@ -3209,6 +3551,14 @@ export function SprintProvider({ children }: { children: ReactNode }) {
     [data.schoolPlans],
   );
 
+  const hasCalendarConnectionHistory = useMemo(
+    () =>
+      calendarSync.status !== 'disconnected' ||
+      googleCalendarService.isConnected() ||
+      googleCalendarService.wasPreviouslyConnected(),
+    [calendarSync],
+  );
+
   const value = useMemo<SprintContextValue>(
     () => ({
       asyncState,
@@ -3224,6 +3574,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       taskBank,
       schoolPlans,
       calendarSync,
+      calendarBlockSyncIssue,
+      hasCalendarConnectionHistory,
       cloudSync,
       isGoogleCalendarConfigured: googleClientId.length > 0,
       googleClientId,
@@ -3270,6 +3622,10 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       saveGoogleClientId,
       refreshUserCalendars,
       syncGoogleCalendar,
+      retryCalendarBlockSync,
+      uploadUnsyncedBlocks,
+      syncWeeklyCalendarReminders,
+      removeWeeklyCalendarReminders,
       syncCloudNow,
       reconnectForCloudSync,
       connectGoogleCalendar,
@@ -3310,6 +3666,8 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       schoolPlans,
       hasSampleData,
       calendarSync,
+      calendarBlockSyncIssue,
+      hasCalendarConnectionHistory,
       cloudSync,
       googleClientId,
       googleClientIdSource,
@@ -3355,6 +3713,10 @@ export function SprintProvider({ children }: { children: ReactNode }) {
       saveGoogleClientId,
       refreshUserCalendars,
       syncGoogleCalendar,
+      retryCalendarBlockSync,
+      uploadUnsyncedBlocks,
+      syncWeeklyCalendarReminders,
+      removeWeeklyCalendarReminders,
       syncCloudNow,
       reconnectForCloudSync,
       connectGoogleCalendar,

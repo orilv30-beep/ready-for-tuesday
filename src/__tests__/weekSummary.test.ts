@@ -285,7 +285,7 @@ describe('weekSummary', () => {
       '2026-12-21T20:15:00.000Z',
     );
     const summaryTasks = wrapUp.updatedTasks.filter((task) =>
-      isTaskInWeekSummary(task, wrapUp.closedSprint.id),
+      isTaskInWeekSummary(task, wrapUp.closedSprint),
     );
     expect(summaryTasks).toHaveLength(3);
 
@@ -455,5 +455,119 @@ describe('weekSummary', () => {
       'חזר לא משובץ א',
       'חזר לא משובץ ב',
     ]);
+  });
+
+  it('includes midweek pocket tasks scheduled within the 7-day sprint week, while excluding other-sprint, backlog, and out-of-week tasks', () => {
+    const sprint = makeSprint({
+      id: 'sprint-1',
+      week_start_date: '2026-12-20',
+    });
+    const now = new Date(2026, 11, 20, 9, 0);
+
+    const pocketTask = makeTask({
+      id: 'pocket-wed',
+      sprint_id: null,
+      status: 'planned',
+      title: 'הזמנת ציוד לאולפן',
+      hat: 'studio',
+      scheduled_start: '2026-12-23T11:00:00',
+      scheduled_end: '2026-12-23T11:45:00',
+    });
+    const otherSprintPocket = makeTask({
+      id: 'pocket-other-sprint',
+      sprint_id: 'sprint-other',
+      status: 'planned',
+      title: 'משימה מספרינט אחר',
+      scheduled_start: '2026-12-23T12:00:00',
+      scheduled_end: '2026-12-23T12:30:00',
+    });
+    const backlogWithTime = makeTask({
+      id: 'backlog-scheduled',
+      sprint_id: null,
+      status: 'backlog',
+      title: 'בקלוג עם שעה',
+      scheduled_start: '2026-12-23T13:00:00',
+      scheduled_end: '2026-12-23T13:30:00',
+    });
+    const nextWeekPocket = makeTask({
+      id: 'pocket-next-week',
+      sprint_id: null,
+      status: 'planned',
+      title: 'שבוע הבא',
+      scheduled_start: '2026-12-27T09:00:00',
+      scheduled_end: '2026-12-27T10:00:00',
+    });
+
+    expect(isTaskInWeekSummary(pocketTask, sprint)).toBe(true);
+    expect(isTaskInWeekSummary(otherSprintPocket, sprint)).toBe(false);
+    expect(isTaskInWeekSummary(backlogWithTime, sprint)).toBe(false);
+    expect(isTaskInWeekSummary(nextWeekPocket, sprint)).toBe(false);
+
+    const desc = buildWeekSummaryDescription(
+      sprint,
+      [pocketTask, otherSprintPocket, backlogWithTime, nextWeekPocket],
+      now,
+    );
+    expect(desc).toBe(
+      [
+        'שבוע 20/12/2026 – 26/12/2026 | עודכן: 20/12/2026 09:00',
+        '⏳ פתוח | הזמנת ציוד לאולפן | אולפן | רביעי 11:00–11:45',
+      ].join('\n'),
+    );
+  });
+
+  it('includes unscheduled schoolPlans tasks for the sprint week with "שהייה <יום>" and avoids duplicates', () => {
+    const sprint = makeSprint({
+      id: 'sprint-1',
+      week_start_date: '2026-12-20',
+    });
+    const now = new Date(2026, 11, 20, 9, 0);
+
+    const schoolTask = makeTask({
+      id: 'school-1',
+      sprint_id: null,
+      status: 'planned',
+      title: 'הכנת דפי עבודה',
+      hat: 'teaching',
+      scheduled_start: null,
+      scheduled_end: null,
+    });
+    const sprintScheduledTask = makeTask({
+      id: 'sprint-sched-1',
+      sprint_id: sprint.id,
+      status: 'planned',
+      title: 'שיעור פתיחה',
+      hat: 'teaching',
+      scheduled_start: '2026-12-20T09:00:00',
+      scheduled_end: '2026-12-20T10:00:00',
+    });
+    const outOfWeekSchoolTask = makeTask({
+      id: 'school-next-week',
+      sprint_id: null,
+      status: 'planned',
+      title: 'שהייה לשבוע הבא',
+      hat: 'teaching',
+      scheduled_start: null,
+      scheduled_end: null,
+    });
+
+    const schoolPlans: Record<string, string[]> = {
+      '2026-12-22|school-block-tue': ['school-1', 'sprint-sched-1'],
+      '2026-12-29|school-block-next-tue': ['school-next-week'],
+    };
+
+    const desc = buildWeekSummaryDescription(
+      sprint,
+      [schoolTask, sprintScheduledTask, outOfWeekSchoolTask],
+      now,
+      schoolPlans,
+    );
+    expect(desc).toBe(
+      [
+        'שבוע 20/12/2026 – 26/12/2026 | עודכן: 20/12/2026 09:00',
+        '⏳ פתוח | שיעור פתיחה | הוראה ובית ספר | ראשון 09:00–10:00',
+        '⏳ פתוח | הכנת דפי עבודה | הוראה ובית ספר | שהייה שלישי',
+      ].join('\n'),
+    );
   });
 });

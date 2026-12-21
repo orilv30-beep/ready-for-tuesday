@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Calendar,
@@ -8,6 +8,7 @@ import {
   Clock,
   Cloud,
   CloudOff,
+  CloudUpload,
   Copy,
   Database,
   ExternalLink,
@@ -16,6 +17,10 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import {
+  formatBlocksUploadedMessage,
+  getUnsyncedScheduledTasks,
+} from '../../lib/calendarSyncHelpers';
 import {
   cloneDefaultNotificationSettings,
   cloneDefaultSchoolTaskKeywords,
@@ -104,7 +109,9 @@ export function SettingsModal({
   const {
     asyncState,
     settings,
+    tasks,
     calendarSync,
+    hasCalendarConnectionHistory,
     cloudSync,
     isGoogleCalendarConfigured,
     googleClientId,
@@ -122,6 +129,9 @@ export function SettingsModal({
     reconnectForCloudSync,
     disconnectGoogleCalendar,
     syncGoogleCalendar,
+    uploadUnsyncedBlocks,
+    syncWeeklyCalendarReminders,
+    removeWeeklyCalendarReminders,
     syncCloudNow,
     loadExampleSprint,
     hasSampleData,
@@ -185,6 +195,24 @@ export function SettingsModal({
   const [originCopied, setOriginCopied] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [uploadingBlocks, setUploadingBlocks] = useState(false);
+  const [uploadBlocksFeedback, setUploadBlocksFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [weeklyRemindersBusy, setWeeklyRemindersBusy] = useState(false);
+  const [weeklyRemindersStatus, setWeeklyRemindersStatus] = useState<
+    'idle' | 'synced' | 'disconnected' | 'error'
+  >('idle');
+  const [weeklyRemindersFeedback, setWeeklyRemindersFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
+
+  const unsyncedBlocksCount = useMemo(
+    () => getUnsyncedScheduledTasks(tasks, new Date()).length,
+    [tasks],
+  );
 
   const currentOrigin =
     typeof window !== 'undefined'
@@ -228,6 +256,9 @@ export function SettingsModal({
     setResetPasswordError(null);
     setClientIdInput(googleClientId);
     setClientIdFeedback(null);
+    setUploadBlocksFeedback(null);
+    setWeeklyRemindersStatus('idle');
+    setWeeklyRemindersFeedback(null);
     setShowClientConfig(!isGoogleCalendarConfigured);
     setGuideOpen(!isGoogleCalendarConfigured);
   }, [isOpen, settings, googleClientId, isGoogleCalendarConfigured, initialFocus]);
@@ -367,6 +398,128 @@ export function SettingsModal({
   const handleNotificationsChange = (next: NotificationSettings) => {
     setNotificationsDraft(next);
     void updateSettings({ notifications: next });
+  };
+
+  const handleUploadUnsyncedBlocks = async () => {
+    setUploadingBlocks(true);
+    setUploadBlocksFeedback(null);
+    try {
+      const result = await uploadUnsyncedBlocks();
+      if (result.uploaded > 0 && result.failed === 0) {
+        setUploadBlocksFeedback({
+          type: 'success',
+          text: formatBlocksUploadedMessage(result.uploaded),
+        });
+      } else if (result.uploaded > 0 && result.failed > 0) {
+        setUploadBlocksFeedback({
+          type: 'error',
+          text: `${formatBlocksUploadedMessage(result.uploaded)}, אך ${result.failed} בלוקים לא סונכרנו.`,
+        });
+      } else if (result.failed > 0) {
+        setUploadBlocksFeedback({
+          type: 'error',
+          text: 'לא הצלחנו להעלות את הלו"ז ליומן. ודא שהחיבור פעיל ונסה שוב.',
+        });
+      }
+    } finally {
+      setUploadingBlocks(false);
+    }
+  };
+
+  const handleToggleWeeklyCalendarReminders = async (enabled: boolean) => {
+    const next: NotificationSettings = {
+      ...notificationsDraft,
+      calendar_weekly_reminders: enabled,
+    };
+    setNotificationsDraft(next);
+    await updateSettings({ notifications: next });
+
+    setWeeklyRemindersBusy(true);
+    setWeeklyRemindersFeedback(null);
+    try {
+      if (enabled) {
+        const res = await syncWeeklyCalendarReminders();
+        if (res.ok) {
+          setWeeklyRemindersStatus('synced');
+          setWeeklyRemindersFeedback({
+            type: 'success',
+            text: 'התזכורות השבועיות סונכרנו ליומן בהצלחה.',
+          });
+        } else if (res.disconnected) {
+          setWeeklyRemindersStatus('disconnected');
+          setWeeklyRemindersFeedback({
+            type: 'info',
+            text: 'היומן לא מחובר כרגע. התחבר ל-Google Calendar ולחץ "סנכרן תזכורות".',
+          });
+        } else {
+          setWeeklyRemindersStatus('error');
+          setWeeklyRemindersFeedback({
+            type: 'error',
+            text: res.error ?? 'לא הצלחנו לסנכרן את התזכורות השבועיות.',
+          });
+        }
+      } else {
+        const res = await removeWeeklyCalendarReminders();
+        if (res.ok) {
+          setWeeklyRemindersStatus('idle');
+          setWeeklyRemindersFeedback({
+            type: 'info',
+            text: 'התזכורות השבועיות הוסרו מהיומן.',
+          });
+        } else if (res.disconnected) {
+          setWeeklyRemindersStatus('disconnected');
+          setWeeklyRemindersFeedback({
+            type: 'info',
+            text: 'התזכורות כובו באפליקציה. כדי להסיר אירועים קיימים מהיומן, התחבר ל-Google Calendar.',
+          });
+        } else {
+          setWeeklyRemindersStatus('error');
+          setWeeklyRemindersFeedback({
+            type: 'error',
+            text: res.error ?? 'לא הצלחנו להסיר את התזכורות השבועיות מהיומן.',
+          });
+        }
+      }
+    } finally {
+      setWeeklyRemindersBusy(false);
+    }
+  };
+
+  const handleSyncWeeklyRemindersNow = async () => {
+    setWeeklyRemindersBusy(true);
+    setWeeklyRemindersFeedback(null);
+    try {
+      if (!notificationsDraft.calendar_weekly_reminders) {
+        const next: NotificationSettings = {
+          ...notificationsDraft,
+          calendar_weekly_reminders: true,
+        };
+        setNotificationsDraft(next);
+        await updateSettings({ notifications: next });
+      }
+      const res = await syncWeeklyCalendarReminders();
+      if (res.ok) {
+        setWeeklyRemindersStatus('synced');
+        setWeeklyRemindersFeedback({
+          type: 'success',
+          text: 'התזכורות השבועיות סונכרנו ליומן בהצלחה.',
+        });
+      } else if (res.disconnected) {
+        setWeeklyRemindersStatus('disconnected');
+        setWeeklyRemindersFeedback({
+          type: 'info',
+          text: 'לא מחובר ליומן — יש להתחבר ל-Google Calendar לפני סנכרון התזכורות.',
+        });
+      } else {
+        setWeeklyRemindersStatus('error');
+        setWeeklyRemindersFeedback({
+          type: 'error',
+          text: res.error ?? 'לא הצלחנו לסנכרן את התזכורות השבועיות.',
+        });
+      }
+    } finally {
+      setWeeklyRemindersBusy(false);
+    }
   };
 
   const handleDirectConnect = async () => {
@@ -794,6 +947,23 @@ export function SettingsModal({
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>סנכרן יומן עכשיו</span>
                     </Button>
+                    {unsyncedBlocksCount > 0 && hasCalendarConnectionHistory && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={uploadingBlocks}
+                        onClick={() => void handleUploadUnsyncedBlocks()}
+                      >
+                        <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          העלה לוז ליומן (
+                          <span dir="ltr" className="tabular-nums">
+                            {unsyncedBlocksCount}
+                          </span>
+                          )
+                        </span>
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -825,6 +995,24 @@ export function SettingsModal({
                     </Button>
                   )}
 
+                  {unsyncedBlocksCount > 0 && hasCalendarConnectionHistory && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={uploadingBlocks}
+                      onClick={() => void handleUploadUnsyncedBlocks()}
+                    >
+                      <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        העלה לוז ליומן (
+                        <span dir="ltr" className="tabular-nums">
+                          {unsyncedBlocksCount}
+                        </span>
+                        )
+                      </span>
+                    </Button>
+                  )}
+
                   {calendarSync.status === 'needs_reconnect' && (
                     <Button
                       variant="ghost"
@@ -851,6 +1039,96 @@ export function SettingsModal({
                   )}
                 </div>
               )}
+
+              {uploadBlocksFeedback && (
+                <p
+                  role={uploadBlocksFeedback.type === 'error' ? 'alert' : 'status'}
+                  aria-live="polite"
+                  className={`rounded-lg border px-2.5 py-2 text-xs ${
+                    uploadBlocksFeedback.type === 'error'
+                      ? 'border-[#E5B8B0] bg-[#FDF2F0] text-[#8E2F21]'
+                      : 'border-[#C5D4BC] bg-[#EEF4E8] text-[#3E5C37]'
+                  }`}
+                >
+                  {uploadBlocksFeedback.text}
+                </p>
+              )}
+
+              {/* Weekly Google Calendar reminders */}
+              <div className="space-y-2.5 border-t border-[#E2D6C5] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0 text-xs sm:text-sm font-bold text-[#2E241C]">
+                    <Bell className="h-4 w-4 shrink-0 text-[#6B4423]" aria-hidden="true" />
+                    <span className="min-w-0 break-words">תזכורות שבועיות ביומן Google</span>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      weeklyRemindersStatus === 'error'
+                        ? 'bg-[#FDF2F0] text-[#B44332]'
+                        : weeklyRemindersStatus === 'disconnected' ||
+                            calendarSync.status !== 'synced'
+                          ? 'bg-[#FBF4EA] text-[#9E5A1E]'
+                          : weeklyRemindersStatus === 'synced' ||
+                              notificationsDraft.calendar_weekly_reminders
+                            ? 'bg-[#EEF4E8] text-[#4A6B42]'
+                            : 'bg-[#F4EFE6] text-[#5E5045]'
+                    }`}
+                  >
+                    {weeklyRemindersStatus === 'error'
+                      ? 'שגיאה'
+                      : weeklyRemindersStatus === 'disconnected' ||
+                          calendarSync.status !== 'synced'
+                        ? 'לא מחובר'
+                        : weeklyRemindersStatus === 'synced' ||
+                            notificationsDraft.calendar_weekly_reminders
+                          ? 'מסונכרן'
+                          : 'כבוי'}
+                  </span>
+                </div>
+
+                <ToggleSwitch
+                  checked={Boolean(notificationsDraft.calendar_weekly_reminders)}
+                  disabled={weeklyRemindersBusy}
+                  onChange={(checked) =>
+                    void handleToggleWeeklyCalendarReminders(checked)
+                  }
+                  label='תזכורות שבועיות ביומן (תכנון מוצ"ש ביום שבת 20:00, סיכום ספרינט ביום שני 20:00)'
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={weeklyRemindersBusy}
+                    onClick={() => void handleSyncWeeklyRemindersNow()}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>סנכרן תזכורות</span>
+                  </Button>
+                </div>
+
+                {weeklyRemindersFeedback && (
+                  <p
+                    role={
+                      weeklyRemindersFeedback.type === 'error' ? 'alert' : 'status'
+                    }
+                    aria-live="polite"
+                    className={`rounded-lg border px-2.5 py-2 text-xs ${
+                      weeklyRemindersFeedback.type === 'error'
+                        ? 'border-[#E5B8B0] bg-[#FDF2F0] text-[#8E2F21]'
+                        : weeklyRemindersFeedback.type === 'success'
+                          ? 'border-[#C5D4BC] bg-[#EEF4E8] text-[#3E5C37]'
+                          : 'border-[#E4BE94] bg-[#FDF6EC] text-[#7D4B1B]'
+                    }`}
+                  >
+                    {weeklyRemindersFeedback.text}
+                  </p>
+                )}
+
+                <p className="text-xs text-[#8C7D70] leading-relaxed">
+                  כדי לקבל התראה באייפון, ודא שהיומן &apos;{SPRINT_CALENDAR_NAME}&apos; מוצג ושההתראות פעילות באפליקציית היומן.
+                </p>
+              </div>
 
               {showClientConfig && calendarSync.status !== 'synced' && (
                 <div className="space-y-3 rounded-xl border border-[#E2D6C5] bg-[#FAF6F0] p-2.5 sm:p-3">

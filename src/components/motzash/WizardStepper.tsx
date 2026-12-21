@@ -10,7 +10,7 @@ interface WizardStepperProps {
 const STEPS: Array<{ step: WizardStepNumber; shortLabel: string; headline: string }> = [
   { step: 1, shortLabel: '1. זמינות ויומן', headline: 'בדיקת זמינות ואירועי יומן' },
   { step: 2, shortLabel: '2. סל משימות', headline: 'בחירת משימות לספרינט' },
-  { step: 3, shortLabel: '3. משימת הזנקה', headline: 'נעילת משימת הזנקה לבוקר' },
+  { step: 3, shortLabel: '3. סידור ונעילה', headline: 'סידור חכם ונעילת ספרינט' },
 ];
 
 export function WizardStepper({ currentStep, onStepSelect }: WizardStepperProps) {

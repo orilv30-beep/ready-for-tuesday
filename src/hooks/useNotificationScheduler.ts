@@ -73,13 +73,17 @@ export function useNotificationScheduler(settings: UserSettings): void {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    document.addEventListener('resume', evaluateAndSchedule);
     window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('pageshow', evaluateAndSchedule);
 
     return () => {
       cancelled = true;
       clearScheduledTimer();
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      document.removeEventListener('resume', evaluateAndSchedule);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('pageshow', evaluateAndSchedule);
     };
   }, [
     settings,

@@ -112,7 +112,7 @@ export function ObligationGateSection({
               className="shrink-0"
             >
               <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>פתיחה במעקף מודע</span>
+              <span>פתח בכל זאת</span>
             </Button>
           </div>
         </Card>
@@ -122,13 +122,13 @@ export function ObligationGateSection({
             {progress.obligation_gate_unlocked ? (
               <>
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 break-words">כל חובות השבוע הושלמו – שער החובה נפתח ליוזמות ובונוסים!</span>
+                <span className="min-w-0 flex-1 break-words">כל חובות השבוע הושלמו — הפרויקטים האישיים פתוחים!</span>
               </>
             ) : (
               <>
                 <Unlock className="h-4 w-4 shrink-0 text-[#9E7623]" aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words text-[#7D6548]">
-                  שער החובה פתוח זמנית במעקף מודע
+                  נפתח זמנית לבקשתך
                 </span>
               </>
             )}

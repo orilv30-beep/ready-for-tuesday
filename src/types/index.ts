@@ -15,6 +15,9 @@ export type TaskTier =
 /** חלון אנרגיה מיועד */
 export type EnergySlot = 'morning_peak' | 'afternoon_light';
 
+/** מיקום מועדף לביצוע המשימה (לשיבוץ חכם בין הבית לבית ספר) */
+export type TaskLocation = 'home' | 'school' | 'anywhere';
+
 /** סטטוס מחזור חיי משימה */
 export type TaskStatus = 'backlog' | 'planned' | 'in_progress' | 'done';
 
@@ -25,7 +28,29 @@ export type SprintStatus = 'planning' | 'active' | 'completed';
 export type FocusOutcome = 'completed' | 'paused' | 'stopped_at_limit';
 
 /** לשוניות הניווט הראשיות */
-export type AppTab = 'today' | 'midweek' | 'calendar' | 'motzash' | 'backlog';
+export type AppTab = 'today' | 'week' | 'backlog';
+
+/** תתי-לשוניות בתוך מסך השבוע */
+export type WeekSubTab = 'calendar' | 'midweek' | 'motzash';
+
+/** יעד ניווט מלא (טאב ראשי או תת-טאב בשבוע) */
+export type NavigationTarget = AppTab | WeekSubTab;
+
+/** מצב סנכרון ענן מול Google Drive appDataFolder */
+export type CloudSyncStatus =
+  | 'disconnected'
+  | 'idle'
+  | 'syncing'
+  | 'synced'
+  | 'needs_scope'
+  | 'needs_drive_api'
+  | 'error';
+
+export interface CloudSyncState {
+  status: CloudSyncStatus;
+  last_synced_at: string | null;
+  error_message: string | null;
+}
 
 /** יום בספרינט ראשון–שני */
 export type SprintDayKey = 'sunday' | 'monday';
@@ -194,6 +219,9 @@ export interface UserSettings {
   night_guard: NightGuardSettings;
   notifications: NotificationSettings;
   school_task_keywords?: string[];
+  focus_pause_on_leave?: boolean;
+  focus_keep_screen_awake?: boolean;
+  focus_sound_enabled?: boolean;
 }
 
 /** ספרינט שבועי (WeeklySprint) */
@@ -231,6 +259,7 @@ export interface Task {
   updated_at: string;
   due_date?: string | null;
   class_tag?: string;
+  location?: TaskLocation;
   is_sample?: boolean;
   rolled_from_sprint_id?: string | null;
   rolled_scheduled_start?: string | null;
@@ -251,6 +280,7 @@ export interface CreateTaskInput {
   scheduled_end?: string | null;
   due_date?: string | null;
   class_tag?: string;
+  location?: TaskLocation;
 }
 
 /** קלט לעדכון משימה קיימת */

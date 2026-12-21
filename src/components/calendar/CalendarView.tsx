@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarPlus, Sparkles } from 'lucide-react';
 import type { CalendarEvent, SchoolTaskBlock, SprintDayKey } from '../../types';
 import { calculateSprintCapacity } from '../../lib/capacityEngine';
 import {
@@ -10,10 +10,16 @@ import {
   calculateSchoolTaskMinutes,
   getSchoolTaskBlocksForDate,
 } from '../../lib/schoolTimeEngine';
+import {
+  generateSmartSprintPlan,
+  type SmartSprintPlanOverrides,
+} from '../../lib/sprintAutoPlanner';
 import { useSprint } from '../../store/SprintContext';
+import { SmartSprintPlanPanel } from '../motzash/SmartSprintPlanPanel';
 import { SchoolTimePlanner } from '../school/SchoolTimePlanner';
 import { Button } from '../ui/Button';
 import { ErrorBanner, LoadingSkeleton } from '../ui/AsyncStateView';
+import { Modal } from '../ui/Modal';
 import { AddBlockModal } from './AddBlockModal';
 import { CalendarDateHeader } from './CalendarDateHeader';
 import { DayTimeline } from './DayTimeline';
@@ -40,14 +46,54 @@ export function CalendarView({
   const {
     asyncState, settings, activeSprint, tasks, externalEvents, schoolPlans, calendarSync, isGoogleCalendarConfigured,
     actionError, clearActionError, reload, resetAllData, syncGoogleCalendar, connectGoogleCalendar,
-    reconnectGoogleCalendar, unscheduleTaskBlock, deleteManualExternalEvent,
+    reconnectGoogleCalendar, unscheduleTaskBlock, deleteManualExternalEvent, applySmartSprintPlan,
   } = useSprint();
 
   const [selectedDay, setSelectedDay] = useState<SprintDayKey>(() => getTodaySprintDayKey());
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isAutoPlanOpen, setIsAutoPlanOpen] = useState(false);
+  const [autoPlanOverrides, setAutoPlanOverrides] = useState<SmartSprintPlanOverrides>({});
+  const [autoPlanAnchorId, setAutoPlanAnchorId] = useState<string | null>(null);
+  const [applyingPlan, setApplyingPlan] = useState(false);
+  const [autoPlanError, setAutoPlanError] = useState<string | null>(null);
   const [plannerBlock, setPlannerBlock] = useState<SchoolTaskBlock | null>(null);
 
   const weekStartSundayIso = activeSprint?.week_start_date ?? getUpcomingSundayIso();
+
+  const openSprintTaskIds = useMemo(
+    () =>
+      activeSprint
+        ? tasks
+            .filter((t) => t.sprint_id === activeSprint.id && t.status !== 'done')
+            .map((t) => t.id)
+        : [],
+    [activeSprint, tasks],
+  );
+
+  const autoPlanResult = useMemo(
+    () =>
+      generateSmartSprintPlan({
+        weekStartDate: weekStartSundayIso,
+        selectedTaskIds: openSprintTaskIds,
+        allTasks: tasks,
+        settings,
+        externalEvents,
+        schoolPlans,
+        hasActiveStudioProject: activeSprint?.has_active_studio_project ?? false,
+        overrides: autoPlanOverrides,
+        now: new Date(),
+      }),
+    [
+      weekStartSundayIso,
+      openSprintTaskIds,
+      tasks,
+      settings,
+      externalEvents,
+      schoolPlans,
+      activeSprint?.has_active_studio_project,
+      autoPlanOverrides,
+    ],
+  );
 
   const dayEventsByDay = useMemo(() => {
     const buildForDay = (dayKey: SprintDayKey): CalendarEvent[] => {
@@ -112,6 +158,58 @@ export function CalendarView({
     void syncGoogleCalendar(sundayStart, fridayEnd);
   };
 
+  const hasAutoPlanOverrides =
+    (autoPlanOverrides.forceSprintTaskIds?.length ?? 0) > 0 ||
+    (autoPlanOverrides.forceMidweekTaskIds?.length ?? 0) > 0 ||
+    Object.keys(autoPlanOverrides.pinnedSprintDay ?? {}).length > 0;
+
+  const effectiveAutoAnchorId =
+    autoPlanAnchorId &&
+    [...autoPlanResult.sunday, ...autoPlanResult.monday].some(
+      (p) => p.taskId === autoPlanAnchorId,
+    )
+      ? autoPlanAnchorId
+      : autoPlanResult.recommendedAnchorTaskId;
+
+  const handleApplyAutoPlan = async () => {
+    setApplyingPlan(true);
+    setAutoPlanError(null);
+    try {
+      await applySmartSprintPlan({
+        sprintPlacements: [...autoPlanResult.sunday, ...autoPlanResult.monday].map(
+          (p) => ({
+            taskId: p.taskId,
+            startIso: p.startIso,
+            endIso: p.endIso,
+            energySlot: p.energySlot,
+          }),
+        ),
+        midweekPocketPlacements: autoPlanResult.midweek
+          .filter((m) => m.destination === 'pocket' && m.startIso && m.endIso)
+          .map((m) => ({
+            taskId: m.taskId,
+            startIso: m.startIso!,
+            endIso: m.endIso!,
+          })),
+        midweekSchoolPlacements: autoPlanResult.midweek
+          .filter((m) => m.destination === 'school_block' && m.schoolPlanKey)
+          .map((m) => ({
+            taskId: m.taskId,
+            planKey: m.schoolPlanKey!,
+          })),
+        anchorTaskId: effectiveAutoAnchorId,
+      });
+      setIsAutoPlanOpen(false);
+      setAutoPlanOverrides({});
+    } catch (err) {
+      setAutoPlanError(
+        err instanceof Error ? err.message : 'שגיאה בהחלת התוכנית.',
+      );
+    } finally {
+      setApplyingPlan(false);
+    }
+  };
+
   const showSyncErrorBanner =
     calendarSync.status === 'error' &&
     (!actionError || actionError !== calendarSync.error_message);
@@ -170,11 +268,28 @@ export function CalendarView({
         onOpenSchoolPlanner={setPlannerBlock}
       />
 
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-1">
-        <Button variant="caramel" size="md" fullWidth={embedded} onClick={() => setIsAddModalOpen(true)}>
-          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-          <span>הוסף בלוק ליומן</span>
-        </Button>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="caramel" size="md" fullWidth={embedded} onClick={() => setIsAddModalOpen(true)}>
+            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+            <span>הוסף בלוק ליומן</span>
+          </Button>
+          {activeSprint && openSprintTaskIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => {
+                setAutoPlanOverrides({});
+                setAutoPlanAnchorId(activeSprint.anchor_task_id);
+                setAutoPlanError(null);
+                setIsAutoPlanOpen(true);
+              }}
+            >
+              <Sparkles className="h-4 w-4 text-[#6B4423]" aria-hidden="true" />
+              <span>סדר ושבץ אוטומטית</span>
+            </Button>
+          )}
+        </div>
         <p className="text-xs text-[#8C7D70] text-center sm:text-end">
           {calendarSync.status === 'synced'
             ? 'בלוקי הספרינט נשמרים ליומן Google Calendar; לחץ "סנכרן" לעדכון אירועים חיצוניים.'
@@ -189,6 +304,72 @@ export function CalendarView({
         weekStartSundayIso={weekStartSundayIso}
         dayEventsByDay={dayEventsByDay}
       />
+
+      <Modal
+        isOpen={isAutoPlanOpen}
+        onClose={() => setIsAutoPlanOpen(false)}
+        title="סידור ושיבוץ אוטומטי"
+        subtitle="סדר מומלץ לראשון–שני והעברת משימות מתאימות לשלישי–שישי"
+        size="lg"
+      >
+        <div className="space-y-4">
+          {autoPlanError && <ErrorBanner message={autoPlanError} />}
+          <SmartSprintPlanPanel
+            plan={autoPlanResult}
+            anchorTaskId={effectiveAutoAnchorId}
+            hasOverrides={hasAutoPlanOverrides}
+            onSelectAnchor={setAutoPlanAnchorId}
+            onMoveTaskToDay={(taskId, dayKey) =>
+              setAutoPlanOverrides((prev) => ({
+                forceSprintTaskIds: Array.from(new Set([...(prev.forceSprintTaskIds ?? []), taskId])),
+                forceMidweekTaskIds: (prev.forceMidweekTaskIds ?? []).filter((id) => id !== taskId),
+                pinnedSprintDay: {
+                  ...(prev.pinnedSprintDay ?? {}),
+                  [taskId]: dayKey,
+                },
+              }))
+            }
+            onMoveTaskToMidweek={(taskId) =>
+              setAutoPlanOverrides((prev) => {
+                const nextPinned = { ...(prev.pinnedSprintDay ?? {}) };
+                delete nextPinned[taskId];
+                return {
+                  forceSprintTaskIds: (prev.forceSprintTaskIds ?? []).filter((id) => id !== taskId),
+                  forceMidweekTaskIds: Array.from(new Set([...(prev.forceMidweekTaskIds ?? []), taskId])),
+                  pinnedSprintDay: nextPinned,
+                };
+              })
+            }
+            onKeepTaskInSprint={(taskId) =>
+              setAutoPlanOverrides((prev) => ({
+                ...prev,
+                forceSprintTaskIds: Array.from(new Set([...(prev.forceSprintTaskIds ?? []), taskId])),
+                forceMidweekTaskIds: (prev.forceMidweekTaskIds ?? []).filter((id) => id !== taskId),
+              }))
+            }
+            onResetOverrides={() => setAutoPlanOverrides({})}
+          />
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => setIsAutoPlanOpen(false)}
+              disabled={applyingPlan}
+            >
+              ביטול
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={applyingPlan}
+              onClick={() => void handleApplyAutoPlan()}
+            >
+              החל תוכנית
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <SchoolTimePlanner
         block={plannerBlock}

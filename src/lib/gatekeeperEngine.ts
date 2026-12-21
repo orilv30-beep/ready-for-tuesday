@@ -48,6 +48,12 @@ function compareTasksForExecution(
   if (a.energy_slot !== b.energy_slot) {
     return a.energy_slot === 'morning_peak' ? -1 : 1;
   }
+  if (a.scheduled_start && b.scheduled_start) {
+    const startCmp = a.scheduled_start.localeCompare(b.scheduled_start);
+    if (startCmp !== 0) {
+      return startCmp;
+    }
+  }
   const tierDiff = TIER_PRIORITY[a.tier] - TIER_PRIORITY[b.tier];
   if (tierDiff !== 0) {
     return tierDiff;
@@ -57,9 +63,6 @@ function compareTasksForExecution(
     getHatPriority(b.hat, hasActiveStudioProject);
   if (hatDiff !== 0) {
     return hatDiff;
-  }
-  if (a.scheduled_start && b.scheduled_start) {
-    return a.scheduled_start.localeCompare(b.scheduled_start);
   }
   if (a.scheduled_start) {
     return -1;

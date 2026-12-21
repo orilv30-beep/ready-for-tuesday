@@ -31,8 +31,10 @@ const ICAL_WEEKDAYS: Record<WeekdayIndex, string> = {
 
 const GCAL_API_BASE = 'https://www.googleapis.com/calendar/v3';
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+export const DRIVE_APPDATA_SCOPE =
+  'https://www.googleapis.com/auth/drive.appdata';
 export const GCAL_SCOPES =
-  'https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+  `https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly ${DRIVE_APPDATA_SCOPE}`;
 export const SYNC_META_STORAGE_KEY = 'ready_for_tuesday_gcal_meta_v1';
 export const TOKEN_STORAGE_KEY = 'ready_for_tuesday_gcal_token_v2';
 export const LEGACY_TOKEN_SESSION_KEY = 'ready_for_tuesday_gcal_token_v1';
@@ -103,6 +105,7 @@ export interface CachedEventsResult {
 interface GisTokenResponse {
   access_token?: string;
   expires_in?: number;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -191,6 +194,7 @@ interface SyncMetadata {
   last_synced_at: string | null;
   write_calendar_id: string | null;
   account_email: string | null;
+  granted_scopes?: string | null;
   sync_tokens: Record<string, string>;
   cached_events_by_calendar: Record<string, CalendarEvent[]>;
   cached_ranges: Record<string, CachedRangeEntry>;
@@ -342,6 +346,7 @@ function createEmptySyncMetadata(): SyncMetadata {
     last_synced_at: null,
     write_calendar_id: null,
     account_email: null,
+    granted_scopes: null,
     sync_tokens: {},
     cached_events_by_calendar: {},
     cached_ranges: {},
@@ -399,6 +404,12 @@ function loadSyncMetadata(): SyncMetadata {
         ? parsed.account_email.trim()
         : null;
 
+    const grantedScopes =
+      typeof parsed.granted_scopes === 'string' &&
+      parsed.granted_scopes.trim().length > 0
+        ? parsed.granted_scopes.trim()
+        : null;
+
     return {
       has_connected_before: hasConnectedBefore,
       last_synced_at: lastSyncedAt,
@@ -407,6 +418,7 @@ function loadSyncMetadata(): SyncMetadata {
           ? parsed.write_calendar_id
           : null,
       account_email: accountEmail,
+      granted_scopes: grantedScopes,
       sync_tokens:
         parsed.sync_tokens && typeof parsed.sync_tokens === 'object'
           ? parsed.sync_tokens
@@ -898,6 +910,27 @@ export class GoogleCalendarService implements CalendarProvider {
     return this.meta.account_email;
   }
 
+  hasDriveAppDataScope(): boolean | null {
+    const scopes = this.meta.granted_scopes?.trim();
+    if (!scopes) {
+      return null;
+    }
+    return scopes.split(/\s+/).includes(DRIVE_APPDATA_SCOPE);
+  }
+
+  async getValidAccessToken(): Promise<string | null> {
+    if (this.token && this.token.expiresAtMs > Date.now() + 10_000) {
+      return this.token.accessToken;
+    }
+    if (this.wasPreviouslyConnected() && this.isConfigured()) {
+      const refreshed = await this.trySilentRefresh();
+      if (refreshed && this.token && this.token.expiresAtMs > Date.now() + 10_000) {
+        return this.token.accessToken;
+      }
+    }
+    return null;
+  }
+
   getTokenExpiresAtMs(): number | null {
     return this.token ? this.token.expiresAtMs : null;
   }
@@ -1034,6 +1067,12 @@ export class GoogleCalendarService implements CalendarProvider {
               }
 
               this.meta.has_connected_before = true;
+              if (
+                typeof serverResult.data.scope === 'string' &&
+                serverResult.data.scope.trim().length > 0
+              ) {
+                this.meta.granted_scopes = serverResult.data.scope.trim();
+              }
               saveSyncMetadata(this.meta);
               this.authFallbackUntilMs = null;
               this.connectNotice = null;
@@ -1090,10 +1129,11 @@ export class GoogleCalendarService implements CalendarProvider {
         const result = await new Promise<{
           accessToken: string;
           expiresIn: number;
+          scope?: string;
         } | null>((resolve) => {
           let settled = false;
           const finish = (
-            val: { accessToken: string; expiresIn: number } | null,
+            val: { accessToken: string; expiresIn: number; scope?: string } | null,
           ) => {
             if (settled) return;
             settled = true;
@@ -1121,6 +1161,9 @@ export class GoogleCalendarService implements CalendarProvider {
                 finish({
                   accessToken: response.access_token,
                   expiresIn: response.expires_in ?? 3600,
+                  ...(typeof response.scope === 'string' && response.scope.trim()
+                    ? { scope: response.scope.trim() }
+                    : {}),
                 });
               },
               error_callback: () => {
@@ -1154,6 +1197,9 @@ export class GoogleCalendarService implements CalendarProvider {
         };
         persistStoredToken(this.token);
         this.meta.has_connected_before = true;
+        if (result.scope) {
+          this.meta.granted_scopes = result.scope;
+        }
         saveSyncMetadata(this.meta);
         this.scheduleProactiveRenewal();
 
@@ -1437,6 +1483,12 @@ export class GoogleCalendarService implements CalendarProvider {
     this.authFallbackUntilMs = null;
     persistStoredToken(this.token);
     this.meta.has_connected_before = true;
+    if (
+      typeof exchangeResult.data.scope === 'string' &&
+      exchangeResult.data.scope.trim().length > 0
+    ) {
+      this.meta.granted_scopes = exchangeResult.data.scope.trim();
+    }
     saveSyncMetadata(this.meta);
     this.scheduleProactiveRenewal();
 
@@ -1466,11 +1518,13 @@ export class GoogleCalendarService implements CalendarProvider {
     const accessToken = await new Promise<{
       accessToken: string;
       expiresIn: number;
+      scope?: string;
     }>((resolve, reject) => {
       let settled = false;
       const settleResolve = (val: {
         accessToken: string;
         expiresIn: number;
+        scope?: string;
       }) => {
         if (settled) return;
         settled = true;
@@ -1499,6 +1553,9 @@ export class GoogleCalendarService implements CalendarProvider {
           settleResolve({
             accessToken: response.access_token,
             expiresIn: response.expires_in ?? 3600,
+            ...(typeof response.scope === 'string' && response.scope.trim()
+              ? { scope: response.scope.trim() }
+              : {}),
           });
         },
         error_callback: (err) => {
@@ -1522,6 +1579,9 @@ export class GoogleCalendarService implements CalendarProvider {
     this.lastRenewAttemptMs = null;
     persistStoredToken(this.token);
     this.meta.has_connected_before = true;
+    if (accessToken.scope) {
+      this.meta.granted_scopes = accessToken.scope;
+    }
     saveSyncMetadata(this.meta);
     this.scheduleProactiveRenewal();
 
@@ -1537,6 +1597,10 @@ export class GoogleCalendarService implements CalendarProvider {
 
   reconnect(): Promise<CalendarSyncState> {
     return this.connect({ prompt: '' });
+  }
+
+  reconnectWithConsent(): Promise<CalendarSyncState> {
+    return this.connect({ prompt: 'consent' });
   }
 
   disconnect(): void {

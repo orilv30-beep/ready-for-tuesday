@@ -100,10 +100,26 @@ export function NightGuardScreen({
   const macOverrideCommand = 'bash ~/.ready-for-tuesday/override.sh';
 
   useEffect(() => {
-    const id = window.setInterval(() => {
+    const refreshClock = () => {
       setClockText(formatCurrentClock24h());
-    }, 15_000);
-    return () => window.clearInterval(id);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshClock();
+      }
+    };
+    const id = window.setInterval(refreshClock, 15_000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('resume', refreshClock);
+    window.addEventListener('focus', refreshClock);
+    window.addEventListener('pageshow', refreshClock);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('resume', refreshClock);
+      window.removeEventListener('focus', refreshClock);
+      window.removeEventListener('pageshow', refreshClock);
+    };
   }, []);
 
   const handleParkingSubmit = async (event: FormEvent) => {

@@ -236,14 +236,26 @@ export function recommendTasksForPocket(params: {
   tasks: Task[];
   weekStartDate: string;
   limit?: number;
+  schoolPlans?: Record<string, string[]>;
 }): MidweekTaskSuggestion[] {
-  const { pocket, tasks, weekStartDate, limit = 3 } = params;
+  const { pocket, tasks, weekStartDate, limit = 3, schoolPlans } = params;
   const midweekDateSet = new Set(
     MIDWEEK_DAY_ORDER.map((day) => getMidweekDayDateIso(weekStartDate, day)),
   );
+  const schoolPlannedTaskIds = new Set<string>();
+  if (schoolPlans) {
+    for (const ids of Object.values(schoolPlans)) {
+      for (const id of ids) {
+        schoolPlannedTaskIds.add(id);
+      }
+    }
+  }
 
   const candidates = tasks.filter((task) => {
     if (task.status === 'done') {
+      return false;
+    }
+    if (schoolPlannedTaskIds.has(task.id)) {
       return false;
     }
     if (

@@ -72,21 +72,28 @@ export function DayTimeline({
     const initialDelay = getMsUntilNextMinute(new Date());
     timeoutId = window.setTimeout(scheduleNextTick, initialDelay);
 
+    const refreshOnWake = () => {
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
+      scheduleNextTick();
+    };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        if (timeoutId !== undefined) {
-          window.clearTimeout(timeoutId);
-        }
-        scheduleNextTick();
+        refreshOnWake();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('resume', refreshOnWake);
+    window.addEventListener('pageshow', refreshOnWake);
     return () => {
       if (timeoutId !== undefined) {
         window.clearTimeout(timeoutId);
       }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('resume', refreshOnWake);
+      window.removeEventListener('pageshow', refreshOnWake);
     };
   }, []);
 

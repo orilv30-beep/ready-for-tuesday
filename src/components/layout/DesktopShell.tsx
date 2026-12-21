@@ -109,7 +109,7 @@ export function DesktopShell({
               className="flex w-full min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#EFE2D0]/90 hover:bg-white/10 hover:text-white transition-colors cursor-pointer text-start"
             >
               <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>הגדרות ויומן Google</span>
+              <span>הגדרות וסנכרון</span>
             </button>
           </div>
         </aside>

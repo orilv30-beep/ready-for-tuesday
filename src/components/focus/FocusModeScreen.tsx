@@ -2,9 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { useFocusTimer } from '../../hooks/useFocusTimer';
 import { useVisibilityGuard } from '../../hooks/useVisibilityGuard';
+import { useWakeLock } from '../../hooks/useWakeLock';
+import {
+  notifyFocusComplete,
+  playFocusCompleteChime,
+  unlockFocusAudio,
+  vibrateFocusComplete,
+} from '../../lib/focusAudio';
 import { useSprint } from '../../store/SprintContext';
 import { EmptyState, ErrorBanner } from '../ui/AsyncStateView';
-import { SprintShoeIcon } from '../ui/SprintShoeIcon';
 import { DistractionReturnBanner } from './DistractionReturnBanner';
 import { FocusParkingLot } from './FocusParkingLot';
 import { FocusTaskCard } from './FocusTaskCard';
@@ -12,7 +18,11 @@ import { FocusTopBar } from './FocusTopBar';
 import { HardStopModal } from './HardStopModal';
 import { WoodTimerRing } from './WoodTimerRing';
 
-export function FocusModeScreen() {
+export interface FocusModeScreenProps {
+  onMinimize: () => void;
+}
+
+export function FocusModeScreen({ onMinimize }: FocusModeScreenProps) {
   const {
     activeSprint,
     activeFocusSession,
@@ -21,9 +31,11 @@ export function FocusModeScreen() {
     settings,
     actionError,
     clearActionError,
+    updateSettings,
     pauseFocusSession,
     resumeFocusSession,
     extendFocusSession,
+    adjustFocusSessionMinutes,
     recordFocusBreak,
     toggleFocusFirstStepDone,
     finishFocusSession,
@@ -33,22 +45,57 @@ export function FocusModeScreen() {
 
   const timer = useFocusTimer(activeFocusSession);
   const leftWhileRunningRef = useRef(false);
+  const suppressGuardUntilRef = useRef(0);
+  const alertedKeyRef = useRef<string | null>(null);
   const isPausedRef = useRef(timer.isPaused);
   isPausedRef.current = timer.isPaused;
   const [showDistractionBanner, setShowDistractionBanner] = useState(false);
+
+  const keepScreenAwake = settings.focus_keep_screen_awake !== false;
+  const soundEnabled = settings.focus_sound_enabled !== false;
+  const pauseOnLeave = Boolean(settings.focus_pause_on_leave);
+
+  const wakeLock = useWakeLock(
+    Boolean(
+      activeFocusSession &&
+        keepScreenAwake &&
+        !timer.isPaused &&
+        !timer.isHardStopReached,
+    ),
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const focusTask = activeFocusSession
+    ? tasks.find((t) => t.id === activeFocusSession.task_id) ?? null
+    : null;
+
+  // Chime + vibrate + local notification once when timer reaches 00:00
+  useEffect(() => {
+    if (!activeFocusSession || !focusTask || !timer.isHardStopReached) {
+      return;
+    }
+    const alertKey = `${activeFocusSession.id}:${activeFocusSession.extensions_used}`;
+    if (alertedKeyRef.current === alertKey) {
+      return;
+    }
+    alertedKeyRef.current = alertKey;
+    if (soundEnabled) {
+      playFocusCompleteChime();
+    }
+    vibrateFocusComplete();
+    void notifyFocusComplete(focusTask.title, activeFocusSession.id);
+  }, [activeFocusSession, focusTask, timer.isHardStopReached, soundEnabled]);
+
   const handleLeaveTab = useCallback(() => {
-    if (isPausedRef.current) {
+    if (isPausedRef.current || Date.now() < suppressGuardUntilRef.current) {
       return;
     }
     leftWhileRunningRef.current = true;
-    void pauseFocusSession();
     void recordFocusBreak();
-  }, [pauseFocusSession, recordFocusBreak]);
+  }, [recordFocusBreak]);
 
   const handleReturnTab = useCallback(() => {
     if (leftWhileRunningRef.current) {
@@ -58,14 +105,12 @@ export function FocusModeScreen() {
   }, []);
 
   useVisibilityGuard({
-    enabled: Boolean(activeFocusSession && !timer.isHardStopReached),
+    enabled: Boolean(
+      activeFocusSession && !timer.isHardStopReached && pauseOnLeave,
+    ),
     onLeave: handleLeaveTab,
     onReturn: handleReturnTab,
   });
-
-  const focusTask = activeFocusSession
-    ? tasks.find((t) => t.id === activeFocusSession.task_id) ?? null
-    : null;
 
   if (!activeFocusSession || !focusTask) {
     return (
@@ -74,7 +119,7 @@ export function FocusModeScreen() {
           <EmptyState
             icon={<Lock className="h-6 w-6" aria-hidden="true" />}
             title="לא נבחרה משימה למיקוד"
-            description="חזור למסך היום כדי לבחור משימה ולהתחיל סשן פוקוס נעול."
+            description="חזור למסך היום כדי לבחור משימה ולהתחיל סשן פוקוס."
             primaryAction={{
               label: 'חזרה למסך היום',
               onClick: () => void exitFocusTemporarily(),
@@ -101,11 +146,21 @@ export function FocusModeScreen() {
         hat={focusTask.hat}
         currentIndex={currentIndex}
         totalCount={totalCount}
-        onExitTemporarily={() => void exitFocusTemporarily()}
+        keepScreenAwake={keepScreenAwake}
+        wakeLockSupported={wakeLock.isSupported}
+        wakeLockActive={wakeLock.isActive}
+        soundEnabled={soundEnabled}
+        onMinimize={onMinimize}
+        onToggleKeepAwake={() =>
+          void updateSettings({ focus_keep_screen_awake: !keepScreenAwake })
+        }
+        onToggleSound={() =>
+          void updateSettings({ focus_sound_enabled: !soundEnabled })
+        }
       />
 
-      <main className="flex-1 mx-auto w-full max-w-xl px-4 py-3 sm:py-5 space-y-4 sm:space-y-5 flex flex-col justify-between animate-surface-in">
-        <div className="space-y-4 sm:space-y-5">
+      <main className="flex-1 mx-auto w-full max-w-lg px-4 py-3 sm:py-5 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col justify-between gap-3 sm:gap-4 animate-surface-in">
+        <div className="space-y-3 sm:space-y-4">
           {actionError && (
             <ErrorBanner message={actionError} onDismiss={clearActionError} />
           )}
@@ -114,12 +169,19 @@ export function FocusModeScreen() {
             <DistractionReturnBanner
               breaksCount={activeFocusSession.focus_breaks_count}
               onResume={() => {
+                unlockFocusAudio();
                 setShowDistractionBanner(false);
                 void resumeFocusSession();
               }}
               onDismiss={() => setShowDistractionBanner(false)}
             />
           )}
+
+          <div className="text-center px-1">
+            <h1 className="text-lg sm:text-xl font-bold text-[#2E241C] leading-snug break-words">
+              {focusTask.title}
+            </h1>
+          </div>
 
           <WoodTimerRing
             remainingSeconds={timer.remainingSeconds}
@@ -130,7 +192,17 @@ export function FocusModeScreen() {
               void finishFocusSession('completed', timer.elapsedMinutes)
             }
             onPause={() => void pauseFocusSession()}
-            onResume={() => void resumeFocusSession()}
+            onResume={() => {
+              unlockFocusAudio();
+              void resumeFocusSession();
+            }}
+            onAdjustMinutes={(delta) => {
+              unlockFocusAudio();
+              void adjustFocusSessionMinutes(delta);
+            }}
+            onShortcutClick={() => {
+              suppressGuardUntilRef.current = Date.now() + 5_000;
+            }}
           />
 
           <FocusTaskCard
@@ -146,17 +218,15 @@ export function FocusModeScreen() {
           />
         </div>
 
-        <footer className="pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-center space-y-2.5">
-          <div className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DECBB4] bg-[#FFFDF9]/90 px-4 py-2 text-xs text-[#5E5045] shadow-2xs">
-            <span>אתה בשיא הריכוז. רק המשימה הזו קיימת עכשיו.</span>
-            <SprintShoeIcon className="h-4 w-4 text-[#6B4423] shrink-0" />
-          </div>
-
-          <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-[#8C7D70]">
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>מצב פוקוס נעול</span>
-          </div>
-        </footer>
+        <div className="pt-1 flex justify-center">
+          <button
+            type="button"
+            onClick={() => void exitFocusTemporarily()}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-xs font-medium text-[#8C7D70] hover:bg-[#EFE4D2]/70 hover:text-[#2E241C] transition-colors cursor-pointer"
+          >
+            סיים סשן מוקדם וחזור
+          </button>
+        </div>
       </main>
 
       <HardStopModal

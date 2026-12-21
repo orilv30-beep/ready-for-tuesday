@@ -24,20 +24,35 @@ export function useFocusTimer(session: FocusSession | null): FocusTimerState {
   );
 
   useEffect(() => {
-    setNowMs(Date.now());
+    const syncNow = () => {
+      setNowMs(Date.now());
+    };
+    syncNow();
     if (!isRunning) {
       return;
     }
-    const intervalId = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 500);
+    const intervalId = window.setInterval(syncNow, 500);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('resume', syncNow);
+    window.addEventListener('focus', syncNow);
+    window.addEventListener('pageshow', syncNow);
     return () => {
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('resume', syncNow);
+      window.removeEventListener('focus', syncNow);
+      window.removeEventListener('pageshow', syncNow);
     };
   }, [
     isRunning,
     session?.id,
     session?.paused_at,
+    session?.planned_minutes,
     session?.extensions_used,
     session?.accumulated_paused_ms,
   ]);

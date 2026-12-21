@@ -1,26 +1,39 @@
-import { useState } from 'react';
-import { formatHebrewFullDate, getSprintDayDateIso, getTodaySprintDayKey } from './lib/dateUtils';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatCountdown, formatHebrewFullDate } from './lib/dateUtils';
+import { unlockFocusAudio } from './lib/focusAudio';
+import { useFocusTimer } from './hooks/useFocusTimer';
 import { useNightGuardStatus } from './hooks/useNightGuardStatus';
 import { useNotificationScheduler } from './hooks/useNotificationScheduler';
+import { usePwaAutoUpdate } from './hooks/usePwaAutoUpdate';
 import { SprintProvider, useSprint } from './store/SprintContext';
-import type { AppTab } from './types';
+import type { AppTab, NavigationTarget, WeekSubTab } from './types';
 import { BacklogView } from './components/backlog/BacklogView';
-import { CalendarView } from './components/calendar/CalendarView';
 import { FocusModeScreen } from './components/focus/FocusModeScreen';
+import { MiniFocusBar } from './components/focus/MiniFocusBar';
 import { AppHeader } from './components/layout/AppHeader';
 import { DesktopShell } from './components/layout/DesktopShell';
 import { MondayWrapUpModal } from './components/modals/MondayWrapUpModal';
 import { SettingsModal } from './components/modals/SettingsModal';
-import { MidweekView } from './components/midweek/MidweekView';
-import { MotzashWizardView } from './components/motzash/MotzashWizardView';
 import { NightGuardScreen } from './components/night/NightGuardScreen';
 import { TodayView } from './components/today/TodayView';
+import { WeekHubView } from './components/week/WeekHubView';
+
+const DEFAULT_DOCUMENT_TITLE = 'מוכן לשלישי • ספרינט ראשון–שני';
+
+function getInitialWeekSubTab(): WeekSubTab {
+  const day = new Date().getDay();
+  if (day === 6) return 'motzash';
+  if (day >= 2 && day <= 5) return 'midweek';
+  return 'calendar';
+}
 
 function AppShell() {
   const {
     settings,
     activeSprint,
     activeFocusSession,
+    tasks,
+    cloudSync,
     startFocusSession,
     logNightOutcome,
     activateNightGuardOverride,
@@ -29,23 +42,71 @@ function AppShell() {
   } = useSprint();
   const nightGuard = useNightGuardStatus();
   useNotificationScheduler(settings);
+  const timer = useFocusTimer(activeFocusSession);
+  usePwaAutoUpdate(Boolean(activeFocusSession && !timer.isPaused));
+
   const [activeTab, setActiveTab] = useState<AppTab>('today');
+  const [weekSubTab, setWeekSubTab] = useState<WeekSubTab>(getInitialWeekSubTab);
+  const [isFocusMinimized, setIsFocusMinimized] = useState(false);
+  const lastFocusSessionIdRef = useRef<string | null>(null);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusSection, setSettingsFocusSection] = useState<
-    'general' | 'calendar' | 'night_guard'
+    'general' | 'calendar' | 'focus' | 'night_guard'
   >('general');
   const [wrapUpOpen, setWrapUpOpen] = useState(false);
 
-  if (activeFocusSession) {
-    return <FocusModeScreen />;
+  // Reset minimized state whenever a brand-new focus session begins
+  useEffect(() => {
+    const currentId = activeFocusSession?.id ?? null;
+    if (currentId !== lastFocusSessionIdRef.current) {
+      lastFocusSessionIdRef.current = currentId;
+      if (currentId) {
+        setIsFocusMinimized(false);
+      }
+    }
+  }, [activeFocusSession?.id]);
+
+  // Keep live countdown visible in browser tab title while a focus session is active
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!activeFocusSession) {
+      document.title = DEFAULT_DOCUMENT_TITLE;
+      return;
+    }
+    const label = timer.isPaused ? 'מושהה' : 'פוקוס';
+    document.title = `${formatCountdown(timer.remainingSeconds)} • ${label}`;
+    return () => {
+      document.title = DEFAULT_DOCUMENT_TITLE;
+    };
+  }, [activeFocusSession, timer.remainingSeconds, timer.isPaused]);
+
+  const navigateTo = useCallback((target: NavigationTarget) => {
+    if (target === 'calendar' || target === 'midweek' || target === 'motzash') {
+      setWeekSubTab(target);
+      setActiveTab('week');
+      return;
+    }
+    setActiveTab(target);
+  }, []);
+
+  if (activeFocusSession && !isFocusMinimized) {
+    return <FocusModeScreen onMinimize={() => setIsFocusMinimized(true)} />;
   }
 
-  const todayIso = activeSprint
-    ? getSprintDayDateIso(activeSprint.week_start_date, getTodaySprintDayKey())
-    : new Date().toISOString();
-  const dateLabel = formatHebrewFullDate(todayIso);
+  const todayDate = new Date(nightGuard.nowMs);
+  const dateLabel = formatHebrewFullDate(todayDate.toISOString());
+
+  const sprintTasks = activeSprint
+    ? tasks.filter((t) => t.sprint_id === activeSprint.id)
+    : [];
+  const allSprintTasksDone =
+    sprintTasks.length > 0 && sprintTasks.every((t) => t.status === 'done');
+  const showWrapUpAction = todayDate.getDay() === 1 || allSprintTasksDone;
 
   const handleStartFocus = (taskId: string, plannedMinutes?: number) => {
+    unlockFocusAudio();
+    setIsFocusMinimized(false);
     void startFocusSession(taskId, plannedMinutes);
   };
 
@@ -100,7 +161,7 @@ function AppShell() {
       ) : (
         <DesktopShell
           activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          onSelectTab={navigateTo}
           hasActiveSprint={Boolean(activeSprint)}
           nightPhase={nightGuard.status.phase}
           onOpenNightGuard={nightGuard.openNightGuardManually}
@@ -112,7 +173,10 @@ function AppShell() {
               dateLabel={dateLabel}
               hasActiveStudioProject={Boolean(activeSprint?.has_active_studio_project)}
               hasActiveSprint={Boolean(activeSprint)}
+              showWrapUpAction={showWrapUpAction}
               nightPhase={nightGuard.status.phase}
+              cloudSync={cloudSync}
+              onOpenSyncSettings={openCalendarSettings}
               onOpenNightGuard={nightGuard.openNightGuardManually}
               onOpenSettings={openGeneralSettings}
               onOpenWrapUp={() => setWrapUpOpen(true)}
@@ -121,7 +185,7 @@ function AppShell() {
         >
           {activeTab === 'today' && (
             <TodayView
-              onNavigateTab={setActiveTab}
+              onNavigateTab={navigateTo}
               onStartFocus={handleStartFocus}
               onOpenWrapUp={() => setWrapUpOpen(true)}
               onOpenCalendarSettings={openCalendarSettings}
@@ -129,27 +193,21 @@ function AppShell() {
               onOpenNightSettings={openNightGuardSettings}
             />
           )}
-          {activeTab === 'midweek' && (
-            <MidweekView
+          {activeTab === 'week' && (
+            <WeekHubView
+              activeSubTab={weekSubTab}
+              onSelectSubTab={setWeekSubTab}
               onStartFocus={handleStartFocus}
               onOpenCalendarSettings={openCalendarSettings}
-              onNavigateTab={setActiveTab}
-            />
-          )}
-          {activeTab === 'calendar' && (
-            <CalendarView
-              onStartFocus={handleStartFocus}
-              onOpenCalendarSettings={openCalendarSettings}
-            />
-          )}
-          {activeTab === 'motzash' && (
-            <MotzashWizardView
-              onComplete={() => setActiveTab('today')}
-              onOpenCalendarSettings={openCalendarSettings}
+              onNavigateTab={navigateTo}
             />
           )}
           {activeTab === 'backlog' && <BacklogView />}
         </DesktopShell>
+      )}
+
+      {activeFocusSession && isFocusMinimized && (
+        <MiniFocusBar onExpand={() => setIsFocusMinimized(false)} />
       )}
 
       <SettingsModal
@@ -160,8 +218,8 @@ function AppShell() {
       <MondayWrapUpModal
         isOpen={wrapUpOpen}
         onClose={() => setWrapUpOpen(false)}
-        onCompleted={() => setActiveTab('motzash')}
-        onGoToMidweek={() => setActiveTab('midweek')}
+        onCompleted={() => navigateTo('motzash')}
+        onGoToMidweek={() => navigateTo('midweek')}
       />
     </>
   );

@@ -42,11 +42,17 @@ export function useNightGuardStatus() {
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('resume', refreshNow);
+    window.addEventListener('focus', refreshNow);
+    window.addEventListener('pageshow', refreshNow);
     window.addEventListener('hashchange', handleHashChange);
 
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('resume', refreshNow);
+      window.removeEventListener('focus', refreshNow);
+      window.removeEventListener('pageshow', refreshNow);
       window.removeEventListener('hashchange', handleHashChange);
     };
   }, []);
@@ -91,6 +97,7 @@ export function useNightGuardStatus() {
   }, []);
 
   return {
+    nowMs,
     status,
     todayLog,
     isHashForced,

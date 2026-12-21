@@ -44,6 +44,7 @@ export interface TaskBankModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultCategory?: TaskBankCategory | 'all';
+  addToSprintByDefault?: boolean;
   onTaskAdded?: (task: Task) => void;
 }
 
@@ -66,6 +67,7 @@ export function TaskBankModal({
   isOpen,
   onClose,
   defaultCategory = 'all',
+  addToSprintByDefault = false,
   onTaskAdded,
 }: TaskBankModalProps) {
   const {
@@ -200,10 +202,18 @@ export function TaskBankModal({
   const handleAddToTasks = async (item: TaskBankItem) => {
     setBusyItemId(item.id);
     try {
-      const created = await addBankItemToTasks(item, selectedMinutes);
+      const created = await addBankItemToTasks(
+        item,
+        selectedMinutes,
+        Boolean(addToSprintByDefault),
+      );
       onTaskAdded?.(created);
       setExpandedItemId((current) => (current === item.id ? null : current));
-      showToast(`נוספה למחסן המשימות: ${item.title} (${selectedMinutes} דק')`);
+      showToast(
+        addToSprintByDefault
+          ? `נוספה לספרינט: ${item.title} (${selectedMinutes} דק')`
+          : `נוספה למחסן המשימות: ${item.title} (${selectedMinutes} דק')`,
+      );
     } finally {
       setBusyItemId(null);
     }
@@ -845,7 +855,7 @@ export function TaskBankModal({
                                     className="h-3.5 w-3.5 shrink-0"
                                     aria-hidden="true"
                                   />
-                                  <span>הוסף למשימות</span>
+                                  <span>{addToSprintByDefault ? 'הוסף לספרינט' : 'הוסף למשימות'}</span>
                                 </Button>
                                 <Button
                                   variant="outline"

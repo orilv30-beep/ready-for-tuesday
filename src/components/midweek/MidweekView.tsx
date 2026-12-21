@@ -10,8 +10,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type {
-  AppTab,
   MidweekDayKey,
+  NavigationTarget,
   SchoolTaskBlock,
   WeeklySchedule,
 } from '../../types';
@@ -52,7 +52,7 @@ import { MidweekPocketCard } from './MidweekPocketCard';
 export interface MidweekViewProps {
   onStartFocus: (taskId: string, plannedMinutes?: number) => void;
   onOpenCalendarSettings?: () => void;
-  onNavigateTab?: (tab: AppTab) => void;
+  onNavigateTab?: (tab: NavigationTarget) => void;
 }
 
 export function MidweekView({
@@ -151,6 +151,16 @@ export function MidweekView({
     ? (schoolBlocksByDay[activeDayPlan.day_key] ?? [])
     : [];
 
+  const schoolPlannedTaskIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const ids of Object.values(schoolPlans)) {
+      for (const id of ids) {
+        set.add(id);
+      }
+    }
+    return set;
+  }, [schoolPlans]);
+
   const openUnscheduledTasks = useMemo(() => {
     const midweekDates = new Set(
       dayPlans.map((d) => getMidweekDayDateIso(weekStartDate, d.day_key)),
@@ -158,10 +168,11 @@ export function MidweekView({
     return tasks.filter(
       (t) =>
         t.status !== 'done' &&
+        !schoolPlannedTaskIds.has(t.id) &&
         (!t.scheduled_start ||
           !midweekDates.has(getEventLocalDateIso(t.scheduled_start))),
     );
-  }, [tasks, dayPlans, weekStartDate]);
+  }, [tasks, dayPlans, weekStartDate, schoolPlannedTaskIds]);
 
   if (asyncState.status === 'loading' || asyncState.status === 'idle') {
     return <LoadingSkeleton variant="today" />;
@@ -514,6 +525,7 @@ export function MidweekView({
                     tasks,
                     weekStartDate,
                     limit: 3,
+                    schoolPlans,
                   });
                   const suggestedIds = new Set(
                     suggestions.map((s) => s.task.id),

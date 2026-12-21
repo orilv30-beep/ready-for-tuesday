@@ -1,4 +1,7 @@
-import { Check, Play } from 'lucide-react';
+import { CalendarClock, Check, Play } from 'lucide-react';
+import { WEEKDAY_LABELS } from '../../lib/constants';
+import { formatTime24h } from '../../lib/dateUtils';
+import { getWeekdayKeyFromDateIso } from '../../lib/scheduleEngine';
 import type { Task } from '../../types';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -18,6 +21,14 @@ export function ActiveTaskHeroCard({
   onStartFocus,
   onToggleDone,
 }: ActiveTaskHeroCardProps) {
+  const scheduledBadge =
+    task.scheduled_start && task.scheduled_end
+      ? {
+          dayLabel: WEEKDAY_LABELS[getWeekdayKeyFromDateIso(task.scheduled_start)],
+          timeRange: `${formatTime24h(task.scheduled_start)}–${formatTime24h(task.scheduled_end)}`,
+        }
+      : null;
+
   return (
     <section aria-label="המשימה הפעילה כעת" className="space-y-2 text-start">
       <div className="flex items-center justify-between gap-2">
@@ -34,6 +45,16 @@ export function ActiveTaskHeroCard({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <HatBadge hat={task.hat} tier={task.tier} size="md" />
+            {scheduledBadge && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#CEB08A] bg-[#FFFDF9]/90 px-2.5 py-0.5 text-xs font-semibold text-[#523319]">
+                <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{scheduledBadge.dayLabel}</span>
+                <span aria-hidden="true">•</span>
+                <span dir="ltr" className="tabular-nums whitespace-nowrap">
+                  {scheduledBadge.timeRange}
+                </span>
+              </span>
+            )}
             {task.is_sample && <SampleBadge />}
           </div>
           <button

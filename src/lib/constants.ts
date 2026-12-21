@@ -7,6 +7,7 @@ import type {
   NightSlipTrigger,
   NotificationSettings,
   TaskBankCategory,
+  TaskLocation,
   TaskTier,
   UserSettings,
   WeekdayIndex,
@@ -269,6 +270,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   night_guard: cloneDefaultNightGuardSettings(),
   notifications: cloneDefaultNotificationSettings(),
   school_task_keywords: cloneDefaultSchoolTaskKeywords(),
+  focus_pause_on_leave: false,
+  focus_keep_screen_awake: true,
+  focus_sound_enabled: true,
 };
 
 export const HAT_ORDER: readonly HatType[] = [
@@ -407,4 +411,32 @@ export const TASK_BANK_DEFAULT_HAT: Record<TaskBankCategory, HatType> = {
   school: 'teaching',
   studio: 'studio',
   personal: 'home_errands',
+};
+
+export interface TaskLocationMetaItem {
+  id: TaskLocation;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const TASK_LOCATION_META: Record<TaskLocation, TaskLocationMetaItem> = {
+  home: {
+    id: 'home',
+    label: 'בבית בלבד',
+    shortLabel: 'בבית',
+    description: 'דורש ציוד אולפן, סביבת בית או ריכוז ארוך בראשון–שני',
+  },
+  school: {
+    id: 'school',
+    label: 'בבית ספר / שהייה',
+    shortLabel: 'בית ספר',
+    description: 'עדיף בשעות שהייה או חלונות שלישי–שישי',
+  },
+  anywhere: {
+    id: 'anywhere',
+    label: 'מכל מקום / נייד',
+    shortLabel: 'נייד',
+    description: 'אפשר לבצע בבית או בחלון פנוי בהמשך השבוע',
+  },
 };

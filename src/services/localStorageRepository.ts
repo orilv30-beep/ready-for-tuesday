@@ -18,6 +18,7 @@ import type {
   TaskBankCategory,
   TaskBankItem,
   TaskBankState,
+  TaskLocation,
   TaskStatus,
   TaskTier,
   UserSettings,
@@ -41,7 +42,7 @@ import {
   TASK_BANK_MIN_MINUTES,
 } from '../lib/taskBankEngine';
 
-const STORAGE_KEY = 'ready_for_tuesday_snapshot_v1';
+export const STORAGE_KEY = 'ready_for_tuesday_snapshot_v1';
 const CORRUPTED_BACKUP_KEY = 'ready_for_tuesday_corrupted_backup_v1';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -219,6 +220,10 @@ function isEnergySlot(value: unknown): value is EnergySlot {
   return value === 'morning_peak' || value === 'afternoon_light';
 }
 
+function isTaskLocation(value: unknown): value is TaskLocation {
+  return value === 'home' || value === 'school' || value === 'anywhere';
+}
+
 function isTaskStatus(value: unknown): value is TaskStatus {
   return (
     value === 'backlog' ||
@@ -371,6 +376,15 @@ export function validateSettings(raw: unknown): UserSettings | null {
     night_guard: nightGuard,
     notifications,
     school_task_keywords: schoolTaskKeywords,
+    focus_pause_on_leave: isBoolean(raw.focus_pause_on_leave)
+      ? raw.focus_pause_on_leave
+      : DEFAULT_SETTINGS.focus_pause_on_leave,
+    focus_keep_screen_awake: isBoolean(raw.focus_keep_screen_awake)
+      ? raw.focus_keep_screen_awake
+      : DEFAULT_SETTINGS.focus_keep_screen_awake,
+    focus_sound_enabled: isBoolean(raw.focus_sound_enabled)
+      ? raw.focus_sound_enabled
+      : DEFAULT_SETTINGS.focus_sound_enabled,
   };
 }
 
@@ -452,6 +466,7 @@ function validateTask(raw: unknown): Task | null {
     isString(raw.class_tag) && raw.class_tag.trim().length > 0
       ? raw.class_tag.trim()
       : undefined;
+  const location = isTaskLocation(raw.location) ? raw.location : undefined;
   const rolledFromSprintId =
     raw.rolled_from_sprint_id === null
       ? null
@@ -494,6 +509,7 @@ function validateTask(raw: unknown): Task | null {
     updated_at: raw.updated_at,
     ...(dueDate !== undefined ? { due_date: dueDate } : {}),
     ...(classTag !== undefined ? { class_tag: classTag } : {}),
+    ...(location !== undefined ? { location } : {}),
     ...(isSample !== undefined ? { is_sample: isSample } : {}),
     ...(rolledFromSprintId !== undefined
       ? { rolled_from_sprint_id: rolledFromSprintId }

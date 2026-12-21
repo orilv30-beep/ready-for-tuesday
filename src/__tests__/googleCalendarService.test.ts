@@ -8,6 +8,7 @@ import {
   AUTH_EXCHANGE_TIMEOUT_MS,
   AUTH_REFRESH_TIMEOUT_MS,
   AUTH_UNAVAILABLE_MESSAGE,
+  DRIVE_APPDATA_SCOPE,
   GCAL_SCOPES,
   GoogleCalendarService,
   isValidGoogleClientId,
@@ -130,7 +131,7 @@ describe('GoogleCalendarService', () => {
     expect(svc.isConfigured()).toBe(false);
   });
 
-  it('includes calendar.app.created, calendar.events, and calendarlist.readonly scopes', () => {
+  it('includes calendar.app.created, calendar.events, calendarlist.readonly, and drive.appdata scopes', () => {
     const scopes = GCAL_SCOPES.split(/\s+/);
     expect(scopes).toContain(
       'https://www.googleapis.com/auth/calendar.app.created',
@@ -139,6 +140,7 @@ describe('GoogleCalendarService', () => {
     expect(scopes).toContain(
       'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
     );
+    expect(scopes).toContain(DRIVE_APPDATA_SCOPE);
   });
 
   it('rejects cleanly on GIS error_callback without hanging for popup_closed and popup_failed_to_open', async () => {

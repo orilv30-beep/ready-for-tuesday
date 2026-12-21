@@ -10,6 +10,8 @@ export interface WoodTimerRingProps {
   onComplete: () => void;
   onPause: () => void;
   onResume: () => void;
+  onAdjustMinutes?: (deltaMinutes: number) => void;
+  onShortcutClick?: () => void;
 }
 
 function isSafeShortcutUrl(rawUrl: string | undefined): string | null {
@@ -31,6 +33,8 @@ export function WoodTimerRing({
   onComplete,
   onPause,
   onResume,
+  onAdjustMinutes,
+  onShortcutClick,
 }: WoodTimerRingProps) {
   const safeTotal = Math.max(1, totalSeconds);
   const ratio = Math.max(0, Math.min(1, remainingSeconds / safeTotal));
@@ -44,10 +48,10 @@ export function WoodTimerRing({
   const shortcutHref = isSafeShortcutUrl(osFocusShortcutUrl);
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-3.5">
       <div
         className={[
-          'relative flex h-56 w-56 sm:h-68 sm:w-68 items-center justify-center rounded-full p-3.5 sm:p-4 bg-wood-ring border border-[#A77746]/55',
+          'relative flex h-52 w-52 sm:h-64 sm:w-64 items-center justify-center rounded-full p-3 sm:p-4 bg-wood-ring border border-[#A77746]/55',
           !isPaused ? 'animate-focus-breathe' : '',
         ]
           .filter(Boolean)
@@ -90,19 +94,38 @@ export function WoodTimerRing({
               {formatCountdown(remainingSeconds)}
             </span>
             <span className="mt-1 text-xs sm:text-sm font-medium text-[#5E5045]">
-              {isPaused ? 'מושהה כעת' : 'דקות נותרות'}
+              {isPaused ? 'מושהה' : 'נותרו'}
             </span>
-            <span className="mt-2 h-0.5 w-16 rounded-full bg-[#6B4423]/30" aria-hidden="true" />
-            <span className="mt-1.5 text-xs text-[#8C7D70]">
+            <span className="mt-1.5 h-0.5 w-12 rounded-full bg-[#6B4423]/25" aria-hidden="true" />
+            <span className="mt-1 text-xs text-[#8C7D70]">
               מתוך{' '}
               <span dir="ltr" className="tabular-nums font-medium">
                 {totalMinutesRounded}
               </span>{' '}
-              דקות
+              דק&apos;
             </span>
           </div>
         </div>
       </div>
+
+      {onAdjustMinutes && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => onAdjustMinutes(-5)}
+            className="inline-flex min-h-11 sm:min-h-9 min-w-[4.5rem] items-center justify-center rounded-full border border-[#DECBB4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#5E5045] hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer"
+          >
+            <span dir="ltr" className="tabular-nums">-5 דק&apos;</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onAdjustMinutes(5)}
+            className="inline-flex min-h-11 sm:min-h-9 min-w-[4.5rem] items-center justify-center rounded-full border border-[#DECBB4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#5E5045] hover:bg-[#F3EBDC] hover:text-[#2E241C] transition-colors cursor-pointer"
+          >
+            <span dir="ltr" className="tabular-nums">+5 דק&apos;</span>
+          </button>
+        </div>
+      )}
 
       <div className="grid w-full max-w-xs grid-cols-2 gap-3">
         <Button variant="primary" size="lg" onClick={onComplete}>
@@ -132,6 +155,7 @@ export function WoodTimerRing({
       {shortcutHref && (
         <a
           href={shortcutHref}
+          onClick={onShortcutClick}
           className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white px-4 py-2 text-xs font-medium text-[#6B4423] hover:bg-[#F4EFE6] transition-colors"
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

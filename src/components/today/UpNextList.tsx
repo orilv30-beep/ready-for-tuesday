@@ -1,4 +1,8 @@
-import { ArrowUpRight, Check, Play } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpRight, CalendarClock, Check, ChevronDown, ChevronUp, Play } from 'lucide-react';
+import { WEEKDAY_LABELS } from '../../lib/constants';
+import { formatTime24h } from '../../lib/dateUtils';
+import { getWeekdayKeyFromDateIso } from '../../lib/scheduleEngine';
 import type { Task } from '../../types';
 import { Card } from '../ui/Card';
 import { HatBadge } from '../ui/HatBadge';
@@ -12,6 +16,8 @@ export interface UpNextListProps {
   onToggleDone: (taskId: string) => void;
 }
 
+const INITIAL_VISIBLE_COUNT = 4;
+
 export function UpNextList({
   tasks,
   hasActiveStudioProject,
@@ -19,20 +25,39 @@ export function UpNextList({
   onStartFocus,
   onToggleDone,
 }: UpNextListProps) {
+  const [expanded, setExpanded] = useState(false);
+
   if (tasks.length === 0) {
     return null;
   }
 
+  const hiddenCount = Math.max(0, tasks.length - INITIAL_VISIBLE_COUNT);
+  const visibleTasks =
+    expanded || hiddenCount === 0
+      ? tasks
+      : tasks.slice(0, INITIAL_VISIBLE_COUNT);
+
   return (
     <section aria-label="הבאים בתור הבוקר" className="space-y-2.5 text-start">
-      <h2 className="text-xs sm:text-sm font-bold text-[#2E241C]">הבאים בתור (הבוקר):</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs sm:text-sm font-bold text-[#2E241C]">
+          הבאים בתור ({tasks.length}):
+        </h2>
+      </div>
 
       <div className="space-y-2">
-        {tasks.map((task) => {
+        {visibleTasks.map((task) => {
           const customLabel =
             task.hat === 'studio' && hasActiveStudioProject
               ? 'אולפן • עדיפות 1'
               : undefined;
+          const scheduledBadge =
+            task.scheduled_start && task.scheduled_end
+              ? {
+                  dayLabel: WEEKDAY_LABELS[getWeekdayKeyFromDateIso(task.scheduled_start)],
+                  timeRange: `${formatTime24h(task.scheduled_start)}–${formatTime24h(task.scheduled_end)}`,
+                }
+              : null;
 
           return (
             <Card
@@ -54,7 +79,7 @@ export function UpNextList({
                     </span>
                   </button>
 
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <p className="text-sm font-medium text-[#2E241C] leading-snug break-words">
                       {task.title}
                       <span className="text-[#8C7D70] font-normal whitespace-nowrap">
@@ -66,6 +91,16 @@ export function UpNextList({
                         דק&apos;
                       </span>
                     </p>
+                    {scheduledBadge && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#DFCDBA] bg-[#FAF5EC] px-2 py-0.5 text-xs font-medium text-[#6B4423]">
+                        <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{scheduledBadge.dayLabel}</span>
+                        <span aria-hidden="true">•</span>
+                        <span dir="ltr" className="tabular-nums whitespace-nowrap">
+                          {scheduledBadge.timeRange}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -96,6 +131,26 @@ export function UpNextList({
           );
         })}
       </div>
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="flex w-full min-h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#DFCDBA] bg-[#FFFDF9]/70 px-3 py-2 text-xs font-semibold text-[#6B4423] hover:bg-[#F3EBDC]/60 transition-colors cursor-pointer"
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+              <span>הצג פחות</span>
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              <span>הצג עוד {hiddenCount} משימות</span>
+            </>
+          )}
+        </button>
+      )}
     </section>
   );
 }
